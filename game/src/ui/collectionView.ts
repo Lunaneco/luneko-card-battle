@@ -28,7 +28,7 @@ export function collectionScreenHtml(s: SaveData, filter: ColFilter = 'owned'): 
       const n = s.cards[c.id] ?? 0;
       const src = sourceLabel(c.id);
       return `<div class="col-card" style="opacity:${n ? 1 : 0.54}" data-inspect="${c.id}" data-group="${c.kind === 'beast' ? c.specialty : 'option'}" data-search="${esc(c.name + ' ' + (c.kind === 'beast' ? c.skillName : c.text) + ' ' + (src || ''))}">
-        ${cardHtml(c, { hideInfo: true, extra: `data-inspect="${c.id}"` })}
+        ${cardHtml(c, { lazy: true, hideInfo: true, extra: `data-inspect="${c.id}"` })}
         <div class="sub">×${n}　${esc(rarityLabel(c.id))}</div>
         ${src ? `<div class="sub secret-tag">${n ? esc(src) : `未所持・${esc(src)}`}</div>` : ''}
       </div>`;

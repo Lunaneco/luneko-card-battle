@@ -19,6 +19,15 @@ try {
     });
     page.setDefaultTimeout(15000);
     const click = selector => page.locator(selector).first().click();
+    const checkArt = async selector => {
+      await page.waitForFunction(sel => {
+        const visible = [...document.querySelectorAll(sel)].filter(img => {
+          const b = img.getBoundingClientRect();
+          return b.height > 0 && b.width > 0 && b.top < innerHeight && b.bottom > 0 && b.left < innerWidth && b.right > 0;
+        });
+        return visible.length > 0 && visible.every(img => img.complete && img.naturalWidth > 0 && !img.src.endsWith('/cardback.jpg'));
+      }, selector);
+    };
     const shot = async name => {
       await page.screenshot({ path: `${output}/${name}${width}.png` });
     };
@@ -83,12 +92,16 @@ try {
     assert.equal(await page.locator('#collection-q').inputValue(), 'むーんえんばー');
     await page.fill('#collection-q', '');
     await page.selectOption('#collection-type', 'ice');
+    assert.equal(await page.locator('.col-card img:not([loading=lazy])').count(), 0);
+    await checkArt('.col-card img');
     await shot('collection');
     await click('#back');
     await click('#shop');
+    await checkArt('.pack-cover img');
     await shot('shop');
     await click('#back');
     await click('#deck');
+    await checkArt('#deck-screen .card img');
     await shot('deck');
     await page.fill('#deck-q', 'ムーン');
     const keep = await read();

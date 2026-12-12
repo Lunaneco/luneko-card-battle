@@ -142,6 +142,7 @@ export function cardHtml(
   card: CardDef,
   opts: {
     selected?: boolean;
+    lazy?: boolean;
     size?: 'tiny' | 'norm' | 'field' | 'hero';
     extra?: string;
     highlight?: boolean;
@@ -194,7 +195,7 @@ export function cardHtml(
     ${hp ? `<div class="hpchip">${hp}</div>` : ''}
     ${mark}
     ${hideInfo ? '' : `<button class="info" type="button" data-inspect="${card.id}" aria-label="詳細">i</button>`}
-    <img src="${art}" alt="${card.name}" onerror="this.src='${publicUrl('/art/ui/cardback.jpg')}'"/>
+    <img ${opts.lazy ? 'loading="lazy" decoding="async" ' : ''}src="${art}" alt="${card.name}" onerror="this.onerror=null;this.src='${publicUrl('/art/ui/cardback.jpg')}'"/>
     ${foilHtml(rarity)}
     <div class="meta">
       <span class="cname" title="${card.name}">${card.name}</span>

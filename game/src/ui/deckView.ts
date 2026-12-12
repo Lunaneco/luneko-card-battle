@@ -87,7 +87,7 @@ export function deckScreenHtml(
   const trayCards = stacked
     .map(
       ({ id, n, c }) => `<button type="button" class="deck-tray-card" data-rm-id="${id}" title="${c.name} を外す">
-        ${cardHtml(c, { size: 'tiny', hideInfo: true })}
+        ${cardHtml(c, { size: 'tiny', hideInfo: true, lazy: true })}
         ${n > 1 ? `<span class="tray-n">×${n}</span>` : ''}
       </button>`,
     )
@@ -109,7 +109,7 @@ export function deckScreenHtml(
       const partnerBlocked = isPartnerSeed(id) && partnerIn && used === 0;
       const full = used >= n || used >= copyCapOf(id) || (c.kind === 'beast' && c.level === 'MOON') || deck.length >= 30 || partnerBlocked;
       return `<button type="button" class="owned-slot ${full ? 'dim' : ''} ${used ? 'in' : ''}" data-add="${id}">
-        ${cardHtml(c, { size: 'tiny', hideInfo: true })}
+        ${cardHtml(c, { size: 'tiny', hideInfo: true, lazy: true })}
         <div class="owned-count">${used}/${n}</div>
         ${used ? '<span class="owned-check">✓</span>' : ''}
       </button>`;
