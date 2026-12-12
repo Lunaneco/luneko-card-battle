@@ -71,6 +71,15 @@ describe('court and command preview', () => {
     assert.deepEqual(result.hpAfter, [480,640]);
   });
 
+  it('labels an interrupted attack from the current player’s perspective', () => {
+    const s = board();
+    s.players[0].field!.hp = 12;
+    const mine = forecastHtml(s, 0, 'triangle', 'none');
+    const theirs = forecastHtml(s, 1, 'cross', 'none');
+    assert.match(mine, /相手のみ<\/td><td class="mine"><em>戦闘不能/);
+    assert.match(theirs, /自分のみ<\/td>.*?class="theirs"><em>撃破/);
+  });
+
   it('shows an interrupted second attack and does not create another damage snapshot', () => {
     const s = board();
     s.players[0].field!.hp = 12;

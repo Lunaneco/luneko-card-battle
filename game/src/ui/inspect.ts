@@ -25,7 +25,7 @@ export function inspectHtml(card: CardDef, mode: 'sheet' | 'deck' = 'sheet'): st
         ${cardHtml(card, { size: 'hero', hideInfo: true })}
       </div>
       <p class="sub deck-inspect-hint">スワイプでカードを動かす</p>
-      <div class="inspect-sheet deck-inspect-sheet">${stats}</div>
+      <div class="inspect-sheet deck-inspect-sheet" tabindex="0" role="region" aria-label="カードの説明">${stats}</div>
     </div>`;
   }
   return `<div class="inspect-sheet" data-inspect-root>
@@ -86,7 +86,7 @@ export function rulesHtml(): string {
 }
 
 export function overlayWrap(inner: string, kind?: 'deck'): string {
-  return `<div class="inspect-overlay${kind === 'deck' ? ' deck-inspect' : ''}" id="inspect-overlay">${inner}</div>`;
+  return `<div class="inspect-overlay${kind === 'deck' ? ' deck-inspect' : ''}" id="inspect-overlay" role="dialog" aria-modal="true" aria-label="${kind === 'deck' ? 'カード詳細' : '詳細'}">${inner}</div>`;
 }
 
 export function bindDeckInspectTilt(root: HTMLElement) {
@@ -136,7 +136,7 @@ export function bindDeckInspectTilt(root: HTMLElement) {
 }
 
 export function helpFab(): string {
-  return `<button class="help-fab" id="rules-btn" type="button" title="ルール">?</button>`;
+  return `<button class="help-fab" id="rules-btn" aria-label="ルール" type="button" title="ルール">?</button>`;
 }
 
 function esc(s: string): string {

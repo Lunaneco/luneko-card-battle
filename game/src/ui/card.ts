@@ -132,6 +132,12 @@ export function bindCardFoil(root: HTMLElement) {
   });
 }
 
+/** Shared kana and full/half-width matching in the deck and collection. */
+export function normalizeCardSearch(value: string): string {
+  return value.trim().normalize('NFKC').toLowerCase()
+    .replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 96));
+}
+
 export function glyph(card: CardDef): string {
   if (card.kind === 'option') return '◆';
   const g: Record<string, string> = { flame: '▲', ice: '●', nature: '✿', dark: '◆', rare: '★' };
@@ -217,7 +223,7 @@ export function fieldHtml(f: FieldBeast | null, mine: boolean, role?: '先攻' |
   return `<div class="field-wrap spec-${f.specialty}${pct <= 30 ? ' pinch' : ''}" data-inspect="${def.id}">
     ${tag}
     <div class="card field"><img src="${attackMotionFor(def.id)?.poster ?? cardArt(def.id)}" alt="${def.name}"/></div>
-    <div class="field-name" title="${def.name}">${def.name}</div>
+    <div class="field-name" title="${def.name}"><span class="field-team">${mine ? '自分' : '相手'}</span>${def.name}</div>
     <div class="hpbar ${mine ? 'me' : ''}"><i style="width:${pct}%"></i><span class="hpnum">HP ${f.hp}</span></div>
     <div class="statline">${SPECIALTY_JA[f.specialty]} 最大${f.maxHp} ${f.abnormal ? '<span class="abn">異常</span>' : ''} ${f.garbed ? '<span class="garb">月装</span>' : ''}</div>
     <div class="mini-atk">○${f.circle.power} △${f.triangle.power} ×${f.cross.power}</div>

@@ -176,6 +176,7 @@ function sideHtml(s: MatchState, lc: LastCombat, i: 0 | 1, mine: boolean, played
       </div>
     </div>
     <div class="clash-col">
+      <div class="clash-owner">${mine ? '自分' : '相手'}</div>
       <div class="cinema-cmd slot-${lc.slots[i]}">
         <span class="sym">${SLOT_JA[lc.slots[i]]}</span>
         <span class="pw" data-base="${lc.basePowers[i]}" data-final="${lc.powers[i]}">${played ? lc.powers[i] : lc.basePowers[i]}</span>

@@ -23,17 +23,21 @@ export function forecastHtml(s: MatchState, seat: 0 | 1, slot: AttackSlot, targe
   const rows = slots.map(k => {
     const result = previewCombat(s, seat, slot, k, target);
     const hp = (id: 0 | 1) => {
-      const n = result.hpAfter[id];
+      const n = Math.max(0, result.hpAfter[id]);
       const pct = Math.min(100, n / s.players[id].field!.maxHp * 100);
-      return `<td class="${id === seat ? 'mine' : 'theirs'}">${n || '<em>撃破</em>'}<i style="--hp:${pct}%"></i></td>`;
+      const defeat = id === seat ? '戦闘不能' : '撃破';
+      return `<td class="${id === seat ? 'mine' : 'theirs'}">${n || `<em>${defeat}</em>`}<i style="--hp:${pct}%"></i></td>`;
     };
+    const interrupted = result.beats.find(b => b.outcome === 'interrupted')?.actor;
+    const order = interrupted === undefined ? (result.hitFirst === seat ? '自分' : '相手')
+      : (interrupted === seat ? '相手のみ' : '自分のみ');
     return `<tr><th>${SLOT_JA[k]} ${enemy[k].power}<small>${EFFECT_JA[enemy[k].effect]}</small></th>
-      <td>${result.hitFirst === seat ? '自分' : '相手'}</td>${hp(seat)}${hp(opp)}</tr>`;
+      <td>${order}</td>${hp(seat)}${hp(opp)}</tr>`;
   }).join('');
   return `<header><b>${support ? '援護を試す' : '攻撃を試す'}</b><button id="forecast-x" aria-label="閉じる">×</button></header>
     <div class="sim-options ${support ? 'support' : ''}">${choices}</div>
-    <h3>${SLOT_JA[slot]} を出した後の残りHP</h3>
-    <table><thead><tr><th>相手の技</th><th>先に攻撃</th><th>自分<small>今 ${field.hp}</small></th><th>相手<small>今 ${enemy.hp}</small></th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="predictions" aria-live="polite"><h3>${SLOT_JA[slot]} を出した後の残りHP</h3>
+    <table><thead><tr><th>相手の技</th><th>先に攻撃</th><th>自分<small>今 ${field.hp}</small></th><th>相手<small>今 ${enemy.hp}</small></th></tr></thead><tbody>${rows}</tbody></table></div>
     <p>${support ? '相手は援護なし' : '双方とも援護なし'}で計算。弱点や先制も反映します。${recent ? `<br>直近の相手の技　${recent}` : ''}</p>
     <div class="row"><button class="btn ghost" id="forecast-back">戻る</button>
     <button class="btn gold" id="forecast-lock">${support ? target === 'none' ? '援護なしで決定' : 'この援護で決定' : SLOT_JA[slot] + ' で決定'}</button></div>`;
@@ -68,4 +72,5 @@ export function openForecast(root: HTMLElement, s: MatchState, seat: 0 | 1, comm
   };
   paint();
   dialog.showModal();
+  dialog.querySelector<HTMLElement>('[aria-pressed=true]')?.focus({ preventScroll: true });
 }

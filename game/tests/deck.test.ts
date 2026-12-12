@@ -2,10 +2,19 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { starterDeck } from '../src/data/cards';
 import { emptySave } from '../src/state/save';
-import { compareCards, deckScreenHtml, safeCard, slideTrack } from '../src/ui/deckView';
+import { compareCards, deckScreenHtml, filterOwned, safeCard, slideTrack } from '../src/ui/deckView';
 import { getCard } from '../src/data/cards';
 
 describe('deck screen', () => {
+  it('matches kana variants and full-width IDs without bypassing filters', () => {
+    const card = getCard('moonember');
+    for (const q of [' むーんえんばー ', 'ﾑｰﾝｴﾝﾊﾞｰ', 'ムーンエンバー', 'ＭＯＯＮＥＭＢＥＲ']) {
+      assert.ok(filterOwned(card, 'all', 'all', q));
+      assert.ok(!filterOwned(card, 'item', 'all', q));
+      assert.ok(!filterOwned(card, 'all', 'ice', q));
+    }
+  });
+
   it('renders a count, tray, and owned picker', () => {
     const s = emptySave('QA', 'moonember');
     const html = deckScreenHtml(s, 0, 'all');

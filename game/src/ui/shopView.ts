@@ -19,9 +19,8 @@ export function shopScreenHtml(gold: number): string {
   const general = PACKS.filter((p) => !p.spec);
   const color = PACKS.filter((p) => p.spec);
   return `<section class="screen scroll" id="shop-screen">
-    ${helpFab()}
     <div class="topbar"><button class="btn sm ghost" id="back">戻る</button><h2>カードショップ</h2>
-      <span class="gold-chip">${gold}G</span></div>
+      <span class="gold-chip">${gold}G</span>${helpFab()}</div>
     <p class="sub" style="margin-bottom:10px">敵を倒したゴールドでパックをひく。</p>
     <div class="col">${general.map((p) => packCard(p, gold)).join('')}</div>
     <p class="shop-h">属性パック</p>

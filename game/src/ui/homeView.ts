@@ -68,13 +68,16 @@ export function homeScreenHtml(s: SaveData, login?: LoginClaim | null): string {
   const foe = next && !done ? faceSrc(next.battle.opponentFace) : '';
   const boss = next && (next.battle.ai === 'boss' || next.battle.ai === 'scripted');
   return `<section class="screen scroll home" id="home-screen">
-    ${helpFab()}
     <div class="home-top">
       <div class="home-player"><b>${esc(s.playerName)}</b><small>${s.wins}勝 ${s.losses}敗${s.bestStreak ? `　最高${s.bestStreak}連勝` : ''}</small></div>
       <div class="gold-chip big" id="home-gold"><i class="coin-ico"></i>${s.gold ?? 0}</div>
+      ${helpFab()}
     </div>
     <div class="home-hero">
-      <img class="hero-stage" src="${stageSrc(next?.city ?? 'beginner')}" alt=""/>
+      <picture>
+        <source media="(min-width:760px) and (min-height:551px) and (min-aspect-ratio:6/5)" srcset="/art/ui/title_splash.jpg"/>
+        <img class="hero-stage" src="${stageSrc(next?.city ?? 'beginner')}" alt=""/>
+      </picture>
       <button id="hero-inspect" data-inspect="${partner.id}" aria-label="${esc(partner.name)}のカードを見る">
         <img class="hero-partner" src="${attackMotionFor(partner.id)?.poster ?? `/art/partners/${partner.id}.jpg`}" alt="${esc(partner.name)}"/>
       </button>
@@ -84,7 +87,8 @@ export function homeScreenHtml(s: SaveData, login?: LoginClaim | null): string {
     </div>
     ${badgeRowHtml(s.clearedFights)}
     <button class="story-btn${boss ? ' boss' : ''}" id="story">
-      ${foe ? `<img src="${foe}" alt=""/>` : '<span class="story-crown">★</span>'}
+      <img class="story-scene" src="${stageSrc(next?.city ?? 'beginner')}" alt=""/>
+      ${foe ? `<img class="story-face" src="${foe}" alt=""/>` : '<span class="story-crown">★</span>'}
       <span class="story-text">
         <small>${done ? 'ストーリー クリア！' : `STAGE ${s.chapter + 1}　${esc(act)}`}</small>
         <b>${done ? 'もう一度あそぶ' : `VS ${esc(next?.battle.opponentName ?? '')}`}</b>

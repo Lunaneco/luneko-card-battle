@@ -12,6 +12,7 @@
 ## 遊び方
 
 - 手札のカードはタップで使用、長押しで詳細を表示。デック編集では左右にスワイプしてカードを探せる。
+- デック編集の「おすすめ」は、入れ替え枚数と候補を確認してから保存する。図鑑と編成ではひらがな・カタカナ・半角カナで検索できる。
 - 「戦闘予測」「援護を試す」から、相手が○・△・×を出した場合の攻撃順と残りHPを比較できる。予測では相手の援護と山札からの援護を除外する。
 - 攻撃選択ではキーボードの 1・2・3 で○・△・×、P で予測を開ける。演出中は Enter でスキップ、終了後はもう一度 Enter で次へ進む。
 - 苦手な相手には試合前に手持ちから今回の編成を選べる。保存中のデックは変わらず、実際に参戦したパートナーが経験値を受け取る。
@@ -71,6 +72,7 @@ cd game
 npm test
 node --import tsx scripts/check-all-attack-routes.ts
 E2E_URL=http://127.0.0.1:5173/ node --import tsx scripts/check-arena.mjs
+E2E_URL=http://127.0.0.1:5173/ node --import tsx scripts/check-ui-layout.mjs
 E2E_URL=http://127.0.0.1:5173/ node scripts/check-real-attacks.mjs
 E2E_URL=http://127.0.0.1:5173/ node scripts/check-attack-gallery.mjs
 E2E_URL=http://127.0.0.1:5173/ node scripts/check-static-deployment.mjs

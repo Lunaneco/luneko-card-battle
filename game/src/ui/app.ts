@@ -55,12 +55,12 @@ import {
   writeSave,
 } from '../state/save';
 import { EFFECT_JA, specialtyChipLabel } from '../engine/types';
-import { bindCardFoil, cardArt, cardHtml, faceSrc, fieldHtml, supportText } from './card';
+import { bindCardFoil, cardArt, cardHtml, faceSrc, fieldHtml, normalizeCardSearch, supportText } from './card';
 import { evoCoach, markForEvo } from './evoMarks';
 import { cinemaBannerText, fieldRole, resolveBoardHtml, resultBannerText, roleBadgeHtml } from './battleHud';
 import { vsIntroHtml } from './vsIntro';
 import { talkSceneHtml } from './talkView';
-import { deckScreenHtml, type DeckFilter, type DeckSpec } from './deckView';
+import { deckScreenHtml, stackedDeck, type DeckFilter, type DeckSpec } from './deckView';
 import { DEFAULT_PLAYER_NAME, PHASE_JA, STARTER_BLURB } from './copy';
 import { settingsScreenHtml } from './settingsView';
 import { titleScreenHtml } from './titleView';
@@ -189,6 +189,7 @@ function shortcut(e: KeyboardEvent) {
   let button: HTMLElement | null = null;
   if (e.key === 'Escape') button = $('.inspect-x') ?? $('#giveup-overlay.on #giveup-no, #title-new-overlay #new-no, #wipe-overlay.on #wipe-no') ?? $('#back');
   else if (inspectTarget || giveupAsk) return;
+  else if (advance && screen === 'result') button = $('#badge-overlay:not(.out)');
   else if (screen === 'talk' && e.key === 'ArrowLeft') button = $('#talk-prev');
   else if (screen === 'talk' && (advance || e.key === 'ArrowRight')) button = $('#talk');
   else if (screen === 'battle') {
@@ -256,8 +257,10 @@ function go(s: Screen) {
 }
 
 function toast(msg: string) {
+  root.querySelector('.toast')?.remove();
   const n = document.createElement('div');
   n.className = 'toast';
+  n.setAttribute('role', 'status');
   n.textContent = msg;
   root.appendChild(n);
   clearTimeout(toastTimer);
@@ -325,7 +328,24 @@ function render() {
       break;
   }
   bindInspectUi();
+  const prompt = $('#title-new-overlay.on, #wipe-overlay.on, #giveup-overlay.on, #login-overlay, #rankup-overlay, #badge-overlay');
+  if (prompt) focusPrompt(prompt);
   if (inspectTarget) showInspect(inspectTarget);
+}
+
+// A keyboard user must not be able to activate the screen behind a confirmation.
+function focusPrompt(prompt: HTMLElement) {
+  prompt.setAttribute('role', 'dialog');
+  prompt.setAttribute('aria-modal', 'true');
+  prompt.setAttribute('aria-label', prompt.querySelector('h3, .login-title, .rankup-title, .badge-get-title')?.textContent ?? '確認');
+  for (const el of Array.from(prompt.parentElement!.children)) {
+    if (el !== prompt && el instanceof HTMLElement && !el.inert) {
+      el.inert = true;
+      el.dataset.promptBlocked = '';
+    }
+  }
+  prompt.tabIndex = -1;
+  (prompt.querySelector('button') ?? prompt).focus({preventScroll:true});
 }
 
 function showInspect(id: string) {
@@ -354,6 +374,17 @@ function showInspect(id: string) {
 function bindInspectUi() {
   $('#rules-btn')?.addEventListener('click', () => showInspect('rules'));
   $$('[data-inspect]').forEach(el => {
+    if (!el.matches('button')) {
+      el.tabIndex = 0;
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-label', `${getCard(el.dataset.inspect!).name}の詳細`);
+      el.addEventListener('keydown', e => {
+        if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          el.click();
+        }
+      });
+    }
     el.addEventListener('click', e => {
       e.stopPropagation();
       showInspect(el.dataset.inspect!);
@@ -383,6 +414,7 @@ function bindTitle() {
     e.stopPropagation();
     titleNewAsk = false;
     render();
+    $('#new')?.focus();
   });
   $('#new-yes')?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -503,6 +535,8 @@ function bindHome() {
     sfx('tap');
     deckTab = save?.activeDeck ?? 0;
     deckFilter = 'all';
+    deckSpec = 'all';
+    deckQuery = '';
     go('deck');
   });
   $('#col')?.addEventListener('click', () => {
@@ -752,7 +786,7 @@ function briefHtml() {
     ${firstCards.length ? `<h3 class="res-h">はじめて勝ったらもらえる</h3><div class="hand brief-cards">${firstCards.map((id) => cardHtml(getCard(id), { size: 'tiny', extra: `data-inspect="${id}"` })).join('')}</div>` : ''}
     <p class="sub" style="margin-top:6px">勝つたびにドロップ：${loot.drop.map((id) => getCard(id).name).join(' / ')}</p>
     <div class="spacer"></div>
-    <button class="btn gold big brief-go" id="go">バトル開始！</button>
+    <footer class="match-actions"><button class="btn gold big brief-go" id="go">バトル開始！</button></footer>
   </section>`;
 }
 
@@ -774,8 +808,9 @@ function startStoryBattle(index: number, lineup?: string[]) {
   const deck = lineup ?? save.decks[save.activeDeck] ?? starterDeck(save.starter);
   const err = validateDeck(deck);
   if (err) {
-    toast(err);
+    deckTab = save.activeDeck;
     go('deck');
+    toast(err);
     return;
   }
   const seed = Date.now() % 1_000_000;
@@ -896,7 +931,7 @@ function battleHtml() {
   const phasePop = s.phase !== lastPhase ? ' pop' : '';
   const meFirstNow = s.active === b.seat;
   const tools = `<div class="who-tools">
-      <button class="help-inline" id="rules-btn" type="button" title="ルール">?</button>
+      <button class="help-inline" id="rules-btn" type="button" aria-label="ルール" title="ルール">?</button>
       ${s.phase === 'gameOver' ? '' : giveupButtonHtml()}
     </div>`;
   const matchup =
@@ -912,7 +947,7 @@ function battleHtml() {
     ${intro}
     <div class="hud" data-phase="${s.phase}" ${intro || s.phase === 'resolve' || s.phase === 'gameOver' ? 'inert' : ''}>
       ${whoBarHtml(you, youFace, s, false, tools)}
-      <div class="hand opp-hand">
+      <div class="hand opp-hand" aria-label="相手の手札">
         ${you.hand
           .map((c) =>
             cardHtml(getCard(c.cardId), {
@@ -924,7 +959,7 @@ function battleHtml() {
           )
           .join('')}
       </div>
-      <div class="field-row">
+      <div class="field-row" role="group" aria-label="左が自分、右が相手">
         ${fieldHtml(you.field, false, fieldRole(s, you.id))}
         <div class="battle-mid">
           <div class="phase-pill${phasePop}">${!myTurn && ['mulligan','summon','attack','support'].includes(s.phase) ? '相手待ち' : PHASE_JA[s.phase] ?? s.phase}</div>
@@ -935,34 +970,36 @@ function battleHtml() {
         ${fieldHtml(me.field, true, fieldRole(s, me.id))}
       </div>
       ${battle?.tutorial ? '' : `<div class="logbox">${escapeHtml(last)}</div>`}
-      <div class="hand" id="myhand">
-        ${me.hand
-          .map((c) => {
-            const def = getCard(c.cardId);
-            const usable = acts.some(a => ('instanceId' in a && a.instanceId === c.instanceId)
-              || (a.type === 'playSupport' && a.target === c.instanceId));
-            const label = s.phase === 'support' && usable ? supportText(def).replace(/^援護 /, '') : '';
-            const tane = def.kind === 'beast' && def.level === 'III';
-            const item = def.kind === 'option';
-            const mark = s.phase === 'evo' && myTurn ? markForEvo(me.field, me.pow, c.cardId) : null;
-            const hi =
-              !!(tane && tutOn('hand-tane')) ||
-              !!(mark?.kind === 'evolve' && tutOn('hand-beast')) ||
-              !!(item && tutOn('hand-item'));
-            return cardHtml(def, {
-              extra: `data-iid="${c.instanceId}" data-usable="${usable}" role="button" tabindex="0" aria-label="${def.name} ${escapeHtml(label)}" ${label ? `data-helper="${escapeHtml(label)}"` : ''}`,
-              highlight: hi,
-              hideInfo: true,
-              evoKind: mark?.kind,
-              evoLabel: mark?.label,
-              chargeLabel: mark?.chargeLabel,
-              chargeIid: mark?.canCharge ? c.instanceId : undefined,
-            });
-          })
-          .join('')}
+      <div class="commands">
+        <div class="hand" id="myhand" aria-label="自分の手札">
+          ${me.hand
+            .map((c) => {
+              const def = getCard(c.cardId);
+              const usable = acts.some(a => ('instanceId' in a && a.instanceId === c.instanceId)
+                || (a.type === 'playSupport' && a.target === c.instanceId));
+              const label = s.phase === 'support' && usable ? supportText(def).replace(/^援護 /, '') : '';
+              const tane = def.kind === 'beast' && def.level === 'III';
+              const item = def.kind === 'option';
+              const mark = s.phase === 'evo' && myTurn ? markForEvo(me.field, me.pow, c.cardId) : null;
+              const hi =
+                !!(tane && tutOn('hand-tane')) ||
+                !!(mark?.kind === 'evolve' && tutOn('hand-beast')) ||
+                !!(item && tutOn('hand-item'));
+              return cardHtml(def, {
+                extra: `data-iid="${c.instanceId}" data-usable="${usable}" role="button" tabindex="0" aria-label="${def.name} ${escapeHtml(label)}" ${label ? `data-helper="${escapeHtml(label)}"` : ''}`,
+                highlight: hi,
+                hideInfo: true,
+                evoKind: mark?.kind,
+                evoLabel: mark?.label,
+                chargeLabel: mark?.chargeLabel,
+                chargeIid: mark?.canCharge ? c.instanceId : undefined,
+              });
+            })
+            .join('')}
+        </div>
+        ${liveTutorialHtml()}
+        <div id="acts">${actionBar(s, acts, myTurn, me.field)}</div>
       </div>
-      ${liveTutorialHtml()}
-      <div id="acts">${actionBar(s, acts, myTurn, me.field)}</div>
       ${whoBarHtml(me, meFace, s, true)}
     </div>
     ${s.phase === 'resolve' ? resolveBoardHtml(s, b.seat, { played: cinemaAlreadyPlayed(s), stage, fast: save?.flags.fastBattle }) : ''}
@@ -1105,12 +1142,19 @@ function bindBattle() {
   $('#giveup')?.addEventListener('click', (e) => {
     e.stopPropagation();
     giveupAsk = true;
-    $('#giveup-overlay')?.classList.add('on');
+    const prompt = $('#giveup-overlay')!;
+    prompt.classList.add('on');
+    focusPrompt(prompt);
   });
   $('#giveup-no')?.addEventListener('click', (e) => {
     e.stopPropagation();
     giveupAsk = false;
     $('#giveup-overlay')?.classList.remove('on');
+    $$('[data-prompt-blocked]').forEach(el => {
+      el.inert = false;
+      delete el.dataset.promptBlocked;
+    });
+    $('#giveup')?.focus({preventScroll:true});
   });
   $('#giveup-yes')?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -1882,11 +1926,12 @@ function resultHtml() {
     }
     ${lootPanelHtml(r)}
     ${rewards.length ? `<h3 class="res-h">ゲットしたカード</h3><div class="hand res-cards">${rewards.map((id, i) => `<div class="res-card glow-${rarityOf(id)}" style="animation-delay:${0.6 + i * 0.15}s">${cardHtml(getCard(id))}${isExclusive(id) ? `<div class="sub secret-tag">秘蔵 ${escapeHtml(sourceLabel(id))}</div>` : `<div class="sub">${escapeHtml(rarityLabel(id))}</div>`}</div>`).join('')}</div>` : ''}
-    ${(!win && node) || b.mode === 'cpu' ? `<div class="retry-box">
-      ${!win ? '<p>次は「戦闘予測」で、相手が×を選んだときの残りHPを確かめよう。</p>' : ''}
-      <button class="btn" id="retry">同じ相手と再戦</button>
-      ${node ? '<button class="btn ghost" id="rethink">作戦を見直す</button>' : ''}</div>` : ''}
-    <button class="btn gold big" id="next">${win && node && node.after.length ? 'ストーリーのつづきへ ▶' : 'ホームへ ▶'}</button>
+    ${!win && (node || b.mode === 'cpu') ? '<p class="practice-note">次は「戦闘予測」で、相手が×を選んだときの残りHPを確かめよう。</p>' : ''}
+    <footer class="match-actions">
+      ${(!win && node) || b.mode === 'cpu' ? `<button class="btn" id="retry">再戦</button>
+        ${node ? '<button class="btn ghost" id="rethink">作戦を見直す</button>' : ''}` : ''}
+      <button class="btn gold big" id="next">${win && node && node.after.length ? 'ストーリーのつづきへ ▶' : 'ホームへ ▶'}</button>
+    </footer>
     ${badgeFirst && r?.badge ? badgeOverlayHtml(r.badge, save?.clearedFights ?? []) : ''}
     ${overlay}
   </section>`;
@@ -1944,6 +1989,7 @@ function playRankUpCinema() {
     if (pending && picks && hintEl) {
       hintEl.textContent = `ランク${pending}ボーナス　伸ばす能力を選べ`;
       picks.innerHTML = pickButtonsHtml();
+      picks.querySelector('button')?.focus({preventScroll:true});
       picks.querySelectorAll<HTMLElement>('[data-stat]').forEach((btn) => {
         btn.addEventListener('click', () => {
           if (!save) return;
@@ -2053,7 +2099,7 @@ function shopHtml() {
       return `<section class="screen pack-open" id="pack-open">
         <div class="pack-rays"></div>
         <p class="pack-hint">タップしてあけろ！</p>
-        <div class="pack-sealed ${pack?.spec ?? pack?.id ?? 'seed'}" id="pack-sealed">
+        <div class="pack-sealed ${pack?.spec ?? pack?.id ?? 'seed'}" id="pack-sealed" tabindex="0" role="button" aria-label="パックをあける">
           <img src="/art/ui/cardback.jpg" alt=""/>
           <b>${escapeHtml(pack?.name ?? 'カードパック')}</b>
           <span>${packReveal.cards.length}まい入り</span>
@@ -2070,14 +2116,14 @@ function shopHtml() {
         }
         const neu = packReveal!.fresh.has(id);
         const just = i === packReveal!.flipped - 1 ? ' just' : '';
-        return `<div class="pack-slot up glow-${r}${just}">${cardHtml(getCard(id))}${neu ? '<div class="new-tag">NEW</div>' : ''}${r !== 'common' ? `<div class="rarity-tag ${r}">${RARITY_JA[r]}</div>` : ''}</div>`;
+        return `<div class="pack-slot up glow-${r}${just}">${cardHtml(getCard(id), {hideInfo: true, extra: `data-inspect="${id}"`})}${neu ? '<div class="new-tag">NEW</div>' : ''}${r !== 'common' ? `<div class="rarity-tag ${r}">${RARITY_JA[r]}</div>` : ''}</div>`;
       })
       .join('');
     return `<section class="screen pack-open revealed">
       <div class="pack-rays"></div>
       <div class="topbar"><h2>${escapeHtml(pack?.name ?? 'パック開封')}</h2><span class="gold-chip">${s.gold}G</span></div>
-      <p class="pack-hint">${done ? 'ゲットしたカード！' : 'カードをタップしてめくれ！'}</p>
-      <div class="pack-grid" id="pack-grid">${slots}</div>
+      <p class="pack-hint">${done ? 'タップでカードの詳細を見る' : 'カードをタップしてめくれ！'}</p>
+      <div class="pack-grid" id="pack-grid" ${done ? '' : 'tabindex="0" role="group" aria-label="Enterで次のカードをめくる"'}>${slots}</div>
       <div class="spacer"></div>
       ${done ? '<button class="btn gold big" id="pack-done">OK！</button>' : '<button class="btn ghost" id="pack-all">全部めくる</button>'}
     </section>`;
@@ -2111,10 +2157,14 @@ function bindShop() {
   if (packReveal) {
     if (!packReveal.opened) {
       sfx('drum');
+      const sealed = $('#pack-sealed')!;
+      sealed.focus({preventScroll:true});
+      sealed.onkeydown = e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sealed.click(); }
+      };
       $('#pack-open')?.addEventListener('click', () => {
-        if (!packReveal || packReveal.opened) return;
-        const el = $('#pack-sealed');
-        el?.classList.add('tear');
+        if (!packReveal || packReveal.opened || sealed.classList.contains('tear')) return;
+        sealed.classList.add('tear');
         sfx('clash');
         flash('#ffffff');
         window.setTimeout(() => {
@@ -2132,7 +2182,17 @@ function bindShop() {
       render();
       revealPull(id);
     };
-    $('#pack-grid')?.addEventListener('click', flipNext);
+    const grid = $('#pack-grid')!;
+    grid.addEventListener('click', flipNext);
+    if (grid.tabIndex === 0) {
+      grid.focus({preventScroll:true});
+      grid.onkeydown = e => {
+        if (e.target === grid && !e.repeat && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          flipNext();
+        }
+      };
+    }
     $('#pack-all')?.addEventListener('click', () => {
       if (!packReveal) return;
       const best = packReveal.cards.at(-1)!;
@@ -2189,18 +2249,23 @@ function bindDeck() {
     el.addEventListener('click', () => {
       deckTab = Number(el.getAttribute('data-tab'));
       render();
+      $(`[data-tab="${deckTab}"]`)?.focus({preventScroll:true});
     }),
   );
   $$('[data-filter]').forEach((el) =>
     el.addEventListener('click', () => {
       deckFilter = (el.getAttribute('data-filter') || 'all') as DeckFilter;
+      if (deckFilter === 'item') deckSpec = 'all';
       refreshDeck(true);
+      $(`[data-filter="${deckFilter}"]`)?.focus({preventScroll:true});
     }),
   );
   $$('[data-spec]').forEach((el) =>
     el.addEventListener('click', () => {
       deckSpec = (el.getAttribute('data-spec') || 'all') as DeckSpec;
+      if (deckSpec !== 'all' && deckFilter === 'item') deckFilter = 'all';
       refreshDeck(true);
+      $(`[data-spec="${deckSpec}"]`)?.focus({preventScroll:true});
     }),
   );
   $('#deck-q')?.addEventListener('input', e => {
@@ -2216,19 +2281,14 @@ function bindDeck() {
     if (err) return toast(err);
     save!.activeDeck = deckTab;
     persist();
-    toast(`デック${deckTab + 1} を使用`);
     render();
+    toast(`デック${deckTab + 1} を使用`);
   });
   $$('[data-suggest]').forEach((el) =>
     el.addEventListener('click', () => {
       const spec = el.getAttribute('data-suggest') as Specialty | null;
       if (!spec || !save) return;
-      const rec = suggestDeck(save.cards, spec, save.starter);
-      save.decks[deckTab] = rec.deck;
-      persist();
-      const m = rec.mix;
-      toast(`${rec.note}　たね${m.seed} 1進化${m.evo1} 2進化${m.evo2} どうぐ${m.item}`);
-      render();
+      previewSuggestion(save, spec);
     }),
   );
   bindAddCards();
@@ -2242,6 +2302,42 @@ function bindDeck() {
       refreshDeck();
     });
   });
+}
+
+function previewSuggestion(s: SaveData, spec: Specialty) {
+  const tab = deckTab;
+  const rec = suggestDeck(s.cards, spec, s.starter);
+  const current = s.decks[tab] ?? [];
+  const oldCounts = new Map(stackedDeck(current).map(c => [c.id, c.n]));
+  const proposed = stackedDeck(rec.deck);
+  const replaced = proposed.reduce((sum, c) => sum + Math.min(c.n, oldCounts.get(c.id) ?? 0), 0);
+  const issue = validateDeck(rec.deck);
+  const same = replaced === current.length && replaced === rec.deck.length;
+  const {seed, evo1, evo2, item} = rec.mix;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'suggest-dialog';
+  dialog.setAttribute('aria-labelledby', 'suggest-title');
+  dialog.innerHTML = `<h2 id="suggest-title">${specialtyJa(spec)}のおすすめ編成</h2>
+    <p>デック${tab + 1}${tab === s.activeDeck ? '（使用中）' : ''}${same ? 'と同じ編成です。' : current.length
+      ? `から${current.length - replaced}枚外し、${rec.deck.length - replaced}枚加えます。` : `に${rec.deck.length}枚加えます。`}</p>
+    <div class="mix">たね ${seed}　1進化 ${evo1}　2進化 ${evo2}　どうぐ ${item}</div>
+    <ul aria-label="変更後のカード" tabindex="0">${proposed.map(({n,c}) =>
+      `<li><img src="${cardArt(c)}" alt=""><span>${escapeHtml(c.name)}</span><b>×${n}</b></li>`).join('')}</ul>
+    <p>${issue ? escapeHtml(issue) : same ? 'カードの入れ替えはありません。' : current.length ? '保存すると、このデックの内容が変わります。' : 'ほかのデックはそのまま残ります。'}</p>
+    <div class="row"><button class="btn ghost" id="suggest-back" autofocus>戻る</button>
+      <button class="btn gold" id="suggest-apply" ${issue || same ? 'disabled' : ''}>この編成を保存</button></div>`;
+  root.appendChild(dialog);
+  dialog.onclose = () => dialog.remove();
+  $('#suggest-back')!.onclick = () => dialog.close();
+  $('#suggest-apply')!.onclick = () => {
+    if (issue || same || !dialog.open || deckTab !== tab || save !== s) return;
+    dialog.close();
+    s.decks[tab] = rec.deck;
+    persist();
+    render();
+    toast(`デック${tab + 1} に保存しました`);
+  };
+  dialog.showModal();
 }
 
 function bindAddCards() {
@@ -2280,22 +2376,24 @@ function bindCollection() {
   const update = () => {
     colQuery = q.value;
     colGroup = type.value;
-    const norm = (v: string) => v.normalize('NFKC').toLowerCase()
-      .replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 96));
-    const needle = norm(colQuery.trim());
+    const needle = normalizeCardSearch(colQuery);
     let found = 0;
     $$('.col-card').forEach(el => {
-      el.hidden = !!(colGroup && el.dataset.group !== colGroup) || !norm(el.dataset.search ?? '').includes(needle);
+      el.hidden = !!(colGroup && el.dataset.group !== colGroup) || !normalizeCardSearch(el.dataset.search ?? '').includes(needle);
       if (!el.hidden) found++;
     });
     $('#collection-count')!.textContent = found ? `${found} 種類　カードをタップして大きく見る` : '条件に合うカードがありません';
   };
-  q.oninput = type.onchange = update;
+  q.oninput = type.onchange = () => {
+    update();
+    $('#collection-screen')!.scrollTop = 0;
+  };
   update();
   $$('[data-col]').forEach((el) =>
     el.addEventListener('click', () => {
       colFilter = (el.getAttribute('data-col') || 'owned') as 'owned' | 'secret' | 'all';
       render();
+      $(`[data-col="${colFilter}"]`)?.focus({preventScroll:true});
     }),
   );
 }
@@ -2593,6 +2691,7 @@ function bindSettings() {
     e.stopPropagation();
     settingsWipeAsk = false;
     render();
+    $('#wipe')?.focus();
   });
   $('#wipe-yes')?.addEventListener('click', (e) => {
     e.stopPropagation();

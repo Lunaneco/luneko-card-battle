@@ -4,7 +4,7 @@ import { copyCapOf } from '../data/rarity';
 import { SUGGEST_SPECS } from '../engine/suggestDeck';
 import { SPECIALTY_JA, type CardDef, type Specialty } from '../engine/types';
 import type { SaveData } from '../state/save';
-import { cardHtml } from './card';
+import { cardHtml, normalizeCardSearch } from './card';
 
 const SPEC_ORDER: Record<Specialty, number> = { flame: 0, ice: 1, nature: 2, dark: 3, rare: 4 };
 const SPECS: Specialty[] = ['flame', 'ice', 'nature', 'dark', 'rare'];
@@ -50,8 +50,8 @@ export function filterOwned(c: CardDef, filter: DeckFilter, spec: DeckSpec = 'al
   if (filter === 'evo' && !(c.kind === 'beast' && c.level !== 'III')) return false;
   if (spec !== 'all' && (c.kind !== 'beast' || c.specialty !== spec)) return false;
   if (q) {
-    const needle = q.trim().toLowerCase();
-    const blob = `${c.name} ${c.id} ${c.kind === 'beast' ? SPECIALTY_JA[c.specialty] : ''}`.toLowerCase();
+    const needle = normalizeCardSearch(q);
+    const blob = normalizeCardSearch(`${c.name} ${c.id} ${c.kind === 'beast' ? SPECIALTY_JA[c.specialty] : ''}`);
     if (!blob.includes(needle)) return false;
   }
   return true;
@@ -136,7 +136,7 @@ export function deckScreenHtml(
           const on = tab === i;
           const live = s.activeDeck === i;
           const n = (s.decks[i] ?? []).length;
-          return `<button class="btn sm ${on ? 'gold' : ''}" data-tab="${i}">${i + 1}${live ? ' 使用' : ''} <span class="muted">${n}</span></button>`;
+          return `<button class="btn sm ${on ? 'gold' : ''}" data-tab="${i}" aria-label="デック${i + 1}、${n}枚${live ? '、使用中' : ''}" aria-pressed="${on}"><b>${i + 1}</b><span class="muted">${n}枚</span>${live ? '<i aria-hidden="true">✓</i>' : ''}</button>`;
         })
         .join('')}
       <button class="btn sm ${using ? 'gold' : ''}" id="use" ${using || !legal ? 'disabled' : ''}>${using ? '使用中' : 'これを使う'}</button>
@@ -155,18 +155,18 @@ export function deckScreenHtml(
       <div class="deck-slide" id="deck-in">${trayHtml}</div>
     </div>
     <div class="deck-pick">
-      <input id="deck-q" type="search" placeholder="名前でさがす" value="${escapeAttr(q)}" maxlength="20"/>
+      <input id="deck-q" aria-label="手持ちのカードを検索" type="search" placeholder="名前でさがす" value="${escapeAttr(q)}" maxlength="20"/>
       <div class="deck-filters">
-        ${kinds.map((f) => `<button class="btn sm ${filter === f.id ? 'gold' : ''}" data-filter="${f.id}">${f.label}</button>`).join('')}
+        ${kinds.map((f) => `<button class="btn sm ${filter === f.id ? 'gold' : ''}" data-filter="${f.id}" aria-pressed="${filter === f.id}">${f.label}</button>`).join('')}
       </div>
       <div class="deck-specs">
-        <button class="spec-chip ${spec === 'all' ? 'on' : ''}" data-spec="all">色</button>
+        <button class="spec-chip ${spec === 'all' ? 'on' : ''}" data-spec="all" aria-pressed="${spec === 'all'}">全色</button>
         ${SPECS.map(
           (sp) =>
-            `<button class="spec-chip ${sp} ${spec === sp ? 'on' : ''}" data-spec="${sp}">${SPECIALTY_JA[sp]}</button>`,
+            `<button class="spec-chip ${sp} ${spec === sp ? 'on' : ''}" data-spec="${sp}" aria-pressed="${spec === sp}">${SPECIALTY_JA[sp]}</button>`,
         ).join('')}
       </div>
-      <div class="deck-slide-label">手持ち　長押しで説明</div>
+      <div class="deck-slide-label">手持ち　長押しで説明　<span>使用 / 所持</span></div>
       <div class="deck-slide owned" id="deck-owned">${ownedSlide}</div>
     </div>
   </section>`;
