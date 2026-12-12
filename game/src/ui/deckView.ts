@@ -1,5 +1,6 @@
 import { CARD_BY_ID, getCard } from '../data/cards';
 import { isPartnerSeed, partnerSeedCount, validateDeck } from '../engine/battle';
+import { copyCapOf } from '../data/rarity';
 import { SUGGEST_SPECS } from '../engine/suggestDeck';
 import { SPECIALTY_JA, type CardDef, type Specialty } from '../engine/types';
 import type { SaveData } from '../state/save';
@@ -106,7 +107,7 @@ export function deckScreenHtml(
     .map(({ id, n, c }) => {
       const used = deck.filter((x) => x === id).length;
       const partnerBlocked = isPartnerSeed(id) && partnerIn && used === 0;
-      const full = used >= n || used >= 4 || deck.length >= 30 || partnerBlocked;
+      const full = used >= n || used >= copyCapOf(id) || (c.kind === 'beast' && c.level === 'MOON') || deck.length >= 30 || partnerBlocked;
       return `<button type="button" class="owned-slot ${full ? 'dim' : ''} ${used ? 'in' : ''}" data-add="${id}">
         ${cardHtml(c, { size: 'tiny', hideInfo: true })}
         <div class="owned-count">${used}/${n}</div>

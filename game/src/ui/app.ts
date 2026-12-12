@@ -1,3 +1,4 @@
+import { openForecast } from './forecastView';
 import { createStoryMatch } from '../engine/storyMatch';
 import { audioReady, isMuted, setBgmMode, setMuted, sfx, startBgm, stopBgm } from '../audio/synth';
 import { installVoiceUnlock, playStoryVoice, stopVoice } from '../audio/voice';
@@ -12,12 +13,12 @@ import {
 import { SHELL_EXPLAIN, SHELL_EVO_JA, SHELLS, shellName, shellOf } from '../data/shells';
 import { PACK_BY_ID, buyPack, goldForLoss, goldForWin, xpForLoss, type PackId } from '../data/shop';
 import { RARITY_JA, copyCapOf, exclusiveIdsOnFight, isExclusive, rarityLabel, rarityOf, sourceLabel } from '../data/rarity';
-import { matchupText } from '../data/lines';
+import { matchupText, specialtyJa, WEAK_TO } from '../data/lines';
 import { missionKey, settleStoryLoot, storyLoot } from '../data/missions';
 import { badgeForFight, badgeRowHtml, claimLogin, recordResult, type LoginClaim } from '../data/rewards';
 import { CITIES, CITY_ACT, STORY, faceIdOf, shellsGrantedByFight, stageSrc, type StoryNode } from '../data/story';
 import { advanceCpu, type AiLevel } from '../engine/ai';
-import { createMatch, isPartnerSeed, legalActions, partnerSeedCount, prepareResolveDemo, submit, tossFirst, validateDeck } from '../engine/battle';
+import { createMatch, hitDamage, isPartnerSeed, legalActions, partnerSeedCount, prepareResolveDemo, submit, tossFirst, validateDeck } from '../engine/battle';
 import { suggestDeck } from '../engine/suggestDeck';
 import {
   autoGrowthDelta,
@@ -32,10 +33,10 @@ import {
 import { evaluateYaku, yakuXp, type Yaku } from '../engine/yaku';
 import type { Action, AttackSlot, MatchState, Specialty } from '../engine/types';
 import { FieldFx, fxHudHtml, punchBattleFx, type SpecialKind } from '../fx/battlefield';
-import { clearCharacterAttacks, warmCharacterAttacks } from '../fx/characterAttack';
+import { attackMotionFor, clearCharacterAttacks, warmCharacterAttacks } from '../fx/characterAttack';
 import { NetClient, defaultWsUrl, hasOnlineRelay } from '../net/client';
 import { publicHtml, publicUrl } from '../assets';
-import { coinBurst, confetti, countUp, cutIn, damagePop, flash, fxHoldLeft, holdFx, kick, mountHypeLayer, screenShake, stamp } from '../fx/hype';
+import { clearBursts, coinBurst, confetti, countUp, cutIn, damagePop, flash, fxHoldLeft, holdFx, kick, mountHypeLayer, screenShake, stamp } from '../fx/hype';
 import {
   addCards,
   addGold,
@@ -54,7 +55,7 @@ import {
   writeSave,
 } from '../state/save';
 import { EFFECT_JA, specialtyChipLabel } from '../engine/types';
-import { bindCardFoil, cardArt, cardHtml, faceSrc, fieldHtml } from './card';
+import { bindCardFoil, cardArt, cardHtml, faceSrc, fieldHtml, supportText } from './card';
 import { evoCoach, markForEvo } from './evoMarks';
 import { cinemaBannerText, fieldRole, resolveBoardHtml, resultBannerText, roleBadgeHtml } from './battleHud';
 import { vsIntroHtml } from './vsIntro';
@@ -63,7 +64,7 @@ import { deckScreenHtml, type DeckFilter, type DeckSpec } from './deckView';
 import { DEFAULT_PLAYER_NAME, PHASE_JA, STARTER_BLURB } from './copy';
 import { settingsScreenHtml } from './settingsView';
 import { titleScreenHtml } from './titleView';
-import { homeScreenHtml } from './homeView';
+import { homeScreenHtml, currentPartner } from './homeView';
 import { shopScreenHtml } from './shopView';
 import { collectionScreenHtml } from './collectionView';
 import { badgeOverlayHtml, resultHeadlineHtml } from './resultView';
@@ -100,6 +101,9 @@ type Screen =
 interface BattleCtx {
   mode: 'story' | 'cpu' | 'online';
   nodeIndex?: number;
+  practice?: StoryNode;
+  cpuFace?: string;
+  playedDeck?: string[];
   match: MatchState;
   ai: AiLevel;
   script?: AttackSlot[];
@@ -114,7 +118,7 @@ interface BattleCtx {
 let root: HTMLElement;
 let save: SaveData | null = null;
 let screen: Screen = 'title';
-let talk = { index: 0, line: 0, after: false };
+let talk: { index: number; line: number; after: boolean; memory?: boolean } = { index: 0, line: 0, after: false };
 let battle: BattleCtx | null = null;
 let fx: FieldFx | null = null;
 let toastTimer = 0;
@@ -167,6 +171,7 @@ export function boot(el: HTMLElement) {
   root = el.querySelector('#screen-root') as HTMLElement;
   mountHypeLayer(el.querySelector('#hype-layer') as HTMLElement);
   bindCardFoil(root);
+  document.addEventListener('keydown', shortcut);
   save = loadSave();
   setMuted(muteFromSave(save));
   if (maybeCinemaDemo()) {
@@ -174,6 +179,26 @@ export function boot(el: HTMLElement) {
     return;
   }
   render();
+}
+
+function shortcut(e: KeyboardEvent) {
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.repeat ||
+      root.querySelector('dialog[open]') || (e.target as HTMLElement).closest('input,textarea,select')) return;
+  const advance = e.key === 'Enter' || e.key === ' ';
+  if (advance && (e.target as HTMLElement).closest('button,[role=button]')) return;
+  let button: HTMLElement | null = null;
+  if (e.key === 'Escape') button = $('.inspect-x') ?? $('#giveup-overlay.on #giveup-no, #title-new-overlay #new-no, #wipe-overlay.on #wipe-no') ?? $('#back');
+  else if (inspectTarget || giveupAsk) return;
+  else if (screen === 'talk' && e.key === 'ArrowLeft') button = $('#talk-prev');
+  else if (screen === 'talk' && (advance || e.key === 'ArrowRight')) button = $('#talk');
+  else if (screen === 'battle') {
+    if (advance) button = $('#vs-intro, .duel.done .clash-next, .duel:not(.done) .clash-skip, #end');
+    else if (!$('#vs-intro, .duel, .finale')) {
+      if (e.key.toLowerCase() === 'p') button = $('#forecast');
+      if (/^[123]$/.test(e.key)) button = $$('.atk-row .atk')[Number(e.key) - 1] ?? null;
+    }
+  }
+  if (button) { e.preventDefault(); button.click(); }
 }
 
 function maybeCinemaDemo(): boolean {
@@ -205,12 +230,22 @@ function persist() {
 
 function go(s: Screen) {
   stopVoice();
+  window.clearInterval(typeTimer);
+  inspectTarget = null;
   cancelCpu();
+  fx?.stop();
+  fx?.clear();
   clearCharacterAttacks();
+  clearBursts();
   window.clearTimeout(cinemaTimer);
+  if (s !== 'online' && s !== 'battle' && lobby) {
+    lobby.onMsg = null;
+    lobby.close();
+    lobby = null;
+  }
   if (s === 'battle') {
     cinemaKey = '';
-    const node = battle?.nodeIndex !== undefined ? STORY[battle.nodeIndex] : undefined;
+    const node = battle?.nodeIndex !== undefined ? STORY[battle.nodeIndex] : battle?.practice;
     setBgmMode(node && (node.battle.ai === 'boss' || node.battle.ai === 'scripted') ? 'boss' : 'battle');
   } else setBgmMode('menu');
   if (s !== 'battle' && s !== 'title') startBgm();
@@ -289,46 +324,42 @@ function render() {
       bindShop();
       break;
   }
-  if (inspectTarget === 'rules') {
-    root.insertAdjacentHTML('beforeend', overlayWrap(rulesHtml()));
-  } else if (inspectTarget && CARD_BY_ID[inspectTarget]) {
-    const deckMode = screen === 'deck' || screen === 'collection';
-    root.insertAdjacentHTML(
-      'beforeend',
-      overlayWrap(inspectHtml(getCard(inspectTarget), deckMode ? 'deck' : 'sheet'), deckMode ? 'deck' : undefined),
-    );
-  }
   bindInspectUi();
+  if (inspectTarget) showInspect(inspectTarget);
 }
 
-function bindInspectUi() {
-  root.querySelector('#rules-btn')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    inspectTarget = 'rules';
-    render();
-  });
-  root.querySelectorAll('[data-inspect]').forEach((el) => {
-    el.addEventListener('click', (e) => {
-      e.stopPropagation();
-      inspectTarget = el.getAttribute('data-inspect');
-      render();
-    });
-  });
-  root.querySelector('.inspect-x')?.addEventListener('click', (e) => {
-    e.stopPropagation();
+function showInspect(id: string) {
+  if (id !== 'rules' && !CARD_BY_ID[id]) return;
+  inspectTarget = id;
+  const deckMode = screen === 'deck' || screen === 'collection';
+  const html = id === 'rules' ? overlayWrap(rulesHtml())
+    : overlayWrap(inspectHtml(getCard(id), deckMode ? 'deck' : 'sheet'), deckMode ? 'deck' : undefined);
+  root.querySelector('#inspect-overlay')?.remove();
+  root.insertAdjacentHTML('beforeend', publicHtml(html));
+  const overlay = $('#inspect-overlay')!;
+  const previous = document.activeElement as HTMLElement | null;
+  const page = $('.screen');
+  if (page) page.inert = true;
+  overlay.addEventListener('click', e => {
+    if (e.target !== overlay && !(e.target as Element).closest('.inspect-x')) return;
     inspectTarget = null;
-    render();
+    overlay.remove();
+    if (page) page.inert = false;
+    previous?.focus({ preventScroll: true });
   });
-  root.querySelector('#inspect-overlay')?.addEventListener('click', (e) => {
-    if (e.target === e.currentTarget) {
-      inspectTarget = null;
-      render();
-    }
-  });
+  overlay.querySelector<HTMLElement>('.inspect-x')?.focus({ preventScroll: true });
   bindDeckInspectTilt(root);
 }
 
-/* ——— screens ——— */
+function bindInspectUi() {
+  $('#rules-btn')?.addEventListener('click', () => showInspect('rules'));
+  $$('[data-inspect]').forEach(el => {
+    el.addEventListener('click', e => {
+      e.stopPropagation();
+      showInspect(el.dataset.inspect!);
+    });
+  });
+}
 
 function titleHtml() {
   return titleScreenHtml(!!save, titleNewAsk);
@@ -361,8 +392,7 @@ function bindTitle() {
   });
   $('#how')?.addEventListener('click', () => {
     sfx('tap');
-    inspectTarget = 'rules';
-    render();
+    showInspect('rules');
   });
 }
 
@@ -370,10 +400,10 @@ function newGameHtml() {
   const picks = STARTER_PARTNERS.map((id) => {
     const c = getCard(id);
     const on = starterPick === id ? 'on' : '';
-    const art = 'art' in c && c.art ? c.art : '';
+    const art = attackMotionFor(id)?.poster ?? cardArt(id);
     const spec = c.kind === 'beast' ? c.specialty : 'rare';
     const blurb = STARTER_BLURB[id] ?? '';
-    return `<button class="pick ${on}" data-id="${id}" aria-label="${escapeHtml(c.name)}">
+    return `<button class="pick spec-${spec} ${on}" aria-pressed="${!!on}" data-id="${id}" aria-label="${escapeHtml(c.name)}">
       <div class="pick-art">
         <img src="${art}" alt="${escapeHtml(c.name)}"/>
         <span class="pick-name" hidden>${escapeHtml(c.name)}</span>
@@ -466,6 +496,7 @@ function bindHome() {
   });
   $('#online')?.addEventListener('click', () => {
     sfx('tap');
+    if (!practiceOpponent().node && !STARTER_PARTNERS.some(id => id === practiceId)) practiceId = 'windfeather';
     go('online');
   });
   $('#deck')?.addEventListener('click', () => {
@@ -476,6 +507,7 @@ function bindHome() {
   });
   $('#col')?.addEventListener('click', () => {
     sfx('tap');
+    colQuery = colGroup = '';
     go('collection');
   });
   $('#part')?.addEventListener('click', () => {
@@ -495,7 +527,7 @@ function mapHtml() {
   for (let i = 0; i < STORY.length; i++) {
     const n = STORY[i]!;
     const extra = n.id.startsWith('extra-');
-    const act = extra ? 'EXTRA　クリア後の強敵たち' : (CITY_ACT[n.city]?.label ?? n.city);
+    const act = extra ? 'EXTRA　コート再開記念・六番勝負' : (CITY_ACT[n.city]?.label ?? n.city);
     if (act !== lastAct) {
       blocks.push(`<h3 class="act-h">${escapeHtml(act)}</h3>`);
       lastAct = act;
@@ -517,7 +549,7 @@ function mapHtml() {
       lastOpen ? `<span class="ntag secret-tag">秘蔵</span>` : '',
     ].join('');
     const face = lock ? '' : `<img class="node-face" src="${faceSrc(n.battle.opponentFace)}" alt=""/>`;
-    blocks.push(`<button class="node ${lock ? 'lock' : ''}${current ? ' current' : ''}${cleared ? ' cleared' : ''}${boss ? ' boss' : ''}" data-i="${i}" ${lock ? 'disabled' : ''}>
+    blocks.push(`<div class="stage-entry"><button class="node ${lock ? 'lock' : ''}${current ? ' current' : ''}${cleared ? ' cleared' : ''}${boss ? ' boss' : ''}" data-i="${i}" ${lock ? 'disabled' : ''}>
       <img class="node-art" src="${stageSrc(n.city)}" alt=""/>
       ${face || '<span class="node-face lock-face">？</span>'}
       <div class="grow">
@@ -526,7 +558,7 @@ function mapHtml() {
         <div class="node-meta"><span class="kos">${lock ? '' : `${'★'.repeat(missDone)}<em>${'★'.repeat(3 - missDone)}</em>`}</span>${lock ? '' : tags}</div>
       </div>
       ${current ? '<span class="node-new">NEXT!</span>' : cleared ? '<span class="node-clear">CLEAR</span>' : boss && !lock ? '<span class="node-boss">BOSS</span>' : ''}
-    </button>`);
+    </button>${cleared ? `<button class="memory" data-memory="${i}" aria-label="${escapeHtml(n.title)}の回想">▶ 回想</button>` : ''}</div>`);
   }
   const heroCity = STORY[Math.min(s.chapter, STORY.length - 1)]?.city ?? 'beginner';
   return `<section class="screen scroll map-screen">
@@ -541,7 +573,13 @@ function mapHtml() {
 
 function bindMap() {
   bindBack();
-  root.querySelector('.node.current')?.scrollIntoView({ block: 'center' });
+  const marker = talk.memory ? `.node[data-i="${talk.index}"]` : '.node.current';
+  talk.memory = false;
+  root.querySelector(marker)?.scrollIntoView({ block: 'center' });
+  $$('[data-memory]').forEach(el => el.addEventListener('click', () => {
+    talk = { index: Number(el.dataset.memory), line: 0, after: false, memory: true };
+    go('talk');
+  }));
   $$('.node').forEach((el) =>
     el.addEventListener('click', () => {
       const i = Number(el.getAttribute('data-i'));
@@ -579,6 +617,8 @@ function talkHtml() {
     mood: line.mood,
     faceId: line.face,
     chapter: firstLine ? (n.id.startsWith('extra-') ? 'EXTRA STAGE' : `STAGE ${talk.index + 1}`) : undefined,
+    previous: talk.line > 0 || (talk.memory && talk.after),
+    memory: talk.memory ? (talk.after ? '勝利後' : '試合前') : undefined,
     progress: `${Math.min(talk.line, lines.length - 1) + 1}/${lines.length}`,
   });
 }
@@ -587,6 +627,14 @@ let typeTimer = 0;
 
 function endTalk() {
   window.clearInterval(typeTimer);
+  if (talk.memory) {
+    if (talk.after) go('map');
+    else {
+      talk = { ...talk, line: 0, after: true };
+      render();
+    }
+    return;
+  }
   if (!talk.after) {
     go('brief');
     return;
@@ -617,10 +665,17 @@ function bindTalk() {
       }
     }, 32);
   }
+  $('#talk-prev')?.addEventListener('click', e => {
+    e.stopPropagation();
+    if (talk.line > 0) talk.line--;
+    else if (talk.memory && talk.after) talk = { ...talk, line: n.before.length - 1, after: false };
+    render();
+  });
   $('#talk-skip')?.addEventListener('click', (e) => {
     e.stopPropagation();
     sfx('tap');
-    endTalk();
+    if (talk.memory) go('map');
+    else endTalk();
   });
   $('#talk')?.addEventListener('click', () => {
     if (typing && tx) {
@@ -638,6 +693,15 @@ function bindTalk() {
     }
     endTalk();
   });
+}
+
+function challengeDeck(n: StoryNode, s: SaveData) {
+  const type = n.battle.spec;
+  if (type === 'mix' || n.id === 'tut-mochi') return null;
+  const spec = WEAK_TO[type][0]!;
+  const plan = suggestDeck(s.cards, spec, currentPartner(s));
+  if (!plan.colorBeasts || validateDeck(plan.deck)) return null;
+  return plan;
 }
 
 function briefHtml() {
@@ -662,6 +726,14 @@ function briefHtml() {
     })
     .join('');
   const firstCards = firstDone ? [] : loot.first;
+  const plan = challengeDeck(n, s);
+  const seed = plan?.deck.find(isPartnerSeed);
+  const loadout = plan ? `<details class="match-deck">
+    <summary>${specialtyJa(plan.spec)}で弱点を狙う　<span>編成を見る</span></summary>
+    <p>手持ちから30枚を選びました。${specialtyJa(plan.spec)}のビーストは${plan.colorBeasts}枚。${seed ? `相棒は${getCard(seed).name}。` : ''}保存中のデックはそのままです。</p>
+    <div class="plan-cards">${[...new Set(plan.deck)].map(id => `<button data-inspect="${id}">${getCard(id).name} ×${plan.deck.filter(c => c === id).length}</button>`).join('')}</div>
+    <button class="btn" id="plan-start">この編成でバトル開始</button>
+  </details>` : '';
   return `<section class="screen scroll brief-screen${boss ? ' boss' : ''}">
     <div class="topbar"><button class="btn sm ghost" id="back">戻る</button><h2>${boss ? 'BOSS BATTLE' : 'バトル'}</h2></div>
     <div class="brief-foe" style="background-image:url('${stageSrc(n.city)}')">
@@ -673,6 +745,7 @@ function briefHtml() {
       </div>
     </div>
     <div class="brief-trait">${escapeHtml(n.battle.deckTrait)}</div>
+    ${loadout}
     ${badge && !firstDone ? `<div class="brief-badge" style="--bc:${badge.color}"><i class="badge on" style="--bc:${badge.color}">${badge.glyph}</i><span>勝てば <b>${escapeHtml(badge.name)}</b> ゲット！</span></div>` : ''}
     <h3 class="res-h">ミッション</h3>
     <div class="col">${rows}</div>
@@ -685,17 +758,20 @@ function briefHtml() {
 
 function bindBrief() {
   $('#back')?.addEventListener('click', () => {
-    talk = { index: talk.index, line: 0, after: false };
-    go('talk');
+    go('map');
+  });
+  $('#plan-start')?.addEventListener('click', () => {
+    const plan = challengeDeck(currentNode(), save!);
+    if (plan) startStoryBattle(talk.index, plan.deck);
   });
   $('#go')?.addEventListener('click', () => startStoryBattle(talk.index));
 }
 
-function startStoryBattle(index: number) {
+function startStoryBattle(index: number, lineup?: string[]) {
   if (!save) return;
   stopVoice();
   const n = STORY[index]!;
-  const deck = save.decks[save.activeDeck] ?? starterDeck(save.starter);
+  const deck = lineup ?? save.decks[save.activeDeck] ?? starterDeck(save.starter);
   const err = validateDeck(deck);
   if (err) {
     toast(err);
@@ -710,6 +786,7 @@ function startStoryBattle(index: number) {
   battle = {
     mode: 'story',
     nodeIndex: index,
+    playedDeck: deck,
     match,
     ai: n.battle.ai,
     script: n.battle.script,
@@ -729,7 +806,7 @@ function tutOn(...spots: TutSpot[]): string {
 function liveTutorialHtml(): string {
   if (!battle?.tutorial) return '';
   const s = battle.match;
-  const myTurn = s.waitingOn.includes(battle.seat);
+  const myTurn = legalActions(s, battle.seat).length > 0;
   if (!myTurn && s.phase !== 'resolve' && s.phase !== 'gameOver') {
     return `<aside class="tut-live slim" id="tut-live">
       <div class="tut-live-bar">
@@ -760,8 +837,8 @@ function whoBarHtml(p: MatchState['players'][0], face: string, s: MatchState, mi
   return `<div class="who ${mine ? 'me' : 'you'}">
     <img src="${face}" alt=""/>
     <div class="grow">
-      <div class="who-name"><b>${escapeHtml(p.name)}</b>${roleBadgeHtml(s, p.id)}</div>
-      <div class="hpbar ${mine ? 'me' : ''}"><i style="width:${hpPct(p)}%"></i></div>
+      <div class="who-name"><b>${escapeHtml(p.name)}</b>${roleBadgeHtml(s, p.id, true)}</div>
+      <div class="stock">山札 <b>${p.deck.length}</b>　進化P <b>${p.pow}</b></div>
     </div>
     ${koPips(p.kos)}
     ${extra}
@@ -773,7 +850,7 @@ function finaleHtml(s: MatchState, seat: 0 | 1): string {
   const win = s.winner === seat;
   const me = s.players[seat];
   const you = s.players[seat === 0 ? 1 : 0];
-  const node = battle?.nodeIndex !== undefined ? STORY[battle.nodeIndex] : undefined;
+  const node = battle?.nodeIndex !== undefined ? STORY[battle.nodeIndex] : battle?.practice;
   const line = win
     ? node?.battle.winLine ?? 'やったね！ 最高のバトルだった！'
     : node?.battle.loseLine ?? 'くやしい…！ デックを見直して、もう一回！';
@@ -791,14 +868,15 @@ function battleHtml() {
   const s = b.match;
   const me = s.players[b.seat];
   const you = s.players[b.seat === 0 ? 1 : 0];
-  const myTurn = s.waitingOn.includes(b.seat);
   const acts = legalActions(s, b.seat);
+  const myTurn = acts.length > 0;
   const last = s.events.at(-1)?.text ?? s.log.at(-1) ?? '';
-  const node = b.nodeIndex !== undefined ? STORY[b.nodeIndex] : undefined;
-  const stage = node ? stageSrc(node.city) : '/art/ui/battlefield.jpg';
+  const node = b.nodeIndex !== undefined ? STORY[b.nodeIndex] : b.practice;
+  const stage = stageSrc(node?.city ?? 'beginner');
   const city = node ? (CITIES.find((c) => c.id === node.city)?.name ?? 'ルナネット') : 'フリーバトル';
-  const meFace = `/art/partners/${save?.starter ?? 'moonember'}.jpg`;
-  const youFace = faceSrc(storyFace(you.name));
+  const partner = b.playedDeck?.find(isPartnerSeed) ?? (save ? currentPartner(save) : 'moonember');
+  const meFace = `/art/partners/${partner}.jpg`;
+  const youFace = b.cpuFace ?? faceSrc(storyFace(you.name));
   const intro = !b.introPlayed
     ? vsIntroHtml({
         youName: you.name,
@@ -825,13 +903,14 @@ function battleHtml() {
     me.field && you.field
       ? (() => {
           const m = matchupText(me.field.specialty, you.field.specialty);
-          return `<div class="matchup ${m.kind}">${escapeHtml(m.text)}</div>`;
+          const short = { up: '自分 ×1.5', down: '相手 ×1.5', both: '両方 ×1.5', even: '等倍' };
+          return `<div class="matchup ${m.kind}" title="${escapeHtml(m.text)}">${short[m.kind]}</div>`;
         })()
       : '';
   return `<section class="screen battle${node && (node.battle.ai === 'boss' || node.battle.ai === 'scripted') ? ' boss' : ''}">
     <div class="battle-bg" style="background-image:url('${stage}')"></div>
     ${intro}
-    <div class="hud">
+    <div class="hud" data-phase="${s.phase}" ${intro || s.phase === 'resolve' || s.phase === 'gameOver' ? 'inert' : ''}>
       ${whoBarHtml(you, youFace, s, false, tools)}
       <div class="hand opp-hand">
         ${you.hand
@@ -848,12 +927,10 @@ function battleHtml() {
       <div class="field-row">
         ${fieldHtml(you.field, false, fieldRole(s, you.id))}
         <div class="battle-mid">
-          <div class="phase-pill${phasePop}">${PHASE_JA[s.phase] ?? s.phase}</div>
+          <div class="phase-pill${phasePop}">${!myTurn && ['mulligan','summon','attack','support'].includes(s.phase) ? '相手待ち' : PHASE_JA[s.phase] ?? s.phase}</div>
           <div class="mid-vs">VS</div>
-          ${battle?.tutorial ? '' : `<div class="turn-line ${meFirstNow ? 'me' : 'you'}">${meFirstNow ? '⚡ 自分が先攻' : '⚡ 相手が先攻'}</div>`}
+          <div class="turn-line ${meFirstNow ? 'me' : 'you'}">TURN ${s.turn}</div>
           ${matchup}
-          <div class="pow-row" title="進化ポイント"><span>進化P</span><b class="you">${you.pow}</b><b class="me">${me.pow}</b></div>
-          <div class="deck-row">山札 ${you.deck.length} | ${me.deck.length}</div>
         </div>
         ${fieldHtml(me.field, true, fieldRole(s, me.id))}
       </div>
@@ -862,6 +939,9 @@ function battleHtml() {
         ${me.hand
           .map((c) => {
             const def = getCard(c.cardId);
+            const usable = acts.some(a => ('instanceId' in a && a.instanceId === c.instanceId)
+              || (a.type === 'playSupport' && a.target === c.instanceId));
+            const label = s.phase === 'support' && usable ? supportText(def).replace(/^援護 /, '') : '';
             const tane = def.kind === 'beast' && def.level === 'III';
             const item = def.kind === 'option';
             const mark = s.phase === 'evo' && myTurn ? markForEvo(me.field, me.pow, c.cardId) : null;
@@ -870,7 +950,7 @@ function battleHtml() {
               !!(mark?.kind === 'evolve' && tutOn('hand-beast')) ||
               !!(item && tutOn('hand-item'));
             return cardHtml(def, {
-              extra: `data-iid="${c.instanceId}"`,
+              extra: `data-iid="${c.instanceId}" data-usable="${usable}" role="button" tabindex="0" aria-label="${def.name} ${escapeHtml(label)}" ${label ? `data-helper="${escapeHtml(label)}"` : ''}`,
               highlight: hi,
               hideInfo: true,
               evoKind: mark?.kind,
@@ -885,15 +965,10 @@ function battleHtml() {
       <div id="acts">${actionBar(s, acts, myTurn, me.field)}</div>
       ${whoBarHtml(me, meFace, s, true)}
     </div>
-    ${s.phase === 'resolve' ? resolveBoardHtml(s, b.seat, { played: cinemaAlreadyPlayed(s) }) : ''}
+    ${s.phase === 'resolve' ? resolveBoardHtml(s, b.seat, { played: cinemaAlreadyPlayed(s), stage, fast: save?.flags.fastBattle }) : ''}
     ${finaleHtml(s, b.seat)}
     ${giveupOverlayHtml(giveupAsk)}
   </section>`;
-}
-
-function hpPct(p: MatchState['players'][0]): number {
-  if (!p.field) return 0;
-  return Math.max(0, Math.round((p.field.hp / p.field.maxHp) * 100));
 }
 
 function storyFace(name: string): string {
@@ -931,12 +1006,11 @@ function actionBar(s: MatchState, acts: Action[], myTurn: boolean, field: MatchS
     </div>`;
   }
   if (s.phase === 'summon' || s.phase === 'postKo') {
-    return `${hint}<p class="sub">手札のビーストをタップして召喚</p>`;
+    return `<p class="coach">手札から召喚。進化形を直接出すと弱体化</p>`;
   }
   if (s.phase === 'evo') {
     const armor = acts.filter((a) => a.type === 'moonGarb');
     const evo = acts.filter((a) => a.type === 'evolve');
-    const opt = acts.filter((a) => a.type === 'evoOption');
     const marks = battle
       ? battle.match.players[battle.seat].hand.map((c) => markForEvo(field, battle!.match.players[battle!.seat].pow, c.cardId))
       : [];
@@ -945,38 +1019,39 @@ function actionBar(s: MatchState, acts: Action[], myTurn: boolean, field: MatchS
       ${coach}
       ${armor.map((a) => (a.type === 'moonGarb' ? `<button class="btn gold ${tutOn('moon-garb')}" data-act='${JSON.stringify(a)}'>${SHELL_EVO_JA} ${getCard(a.cardId).name}</button>` : '')).join('')}
       ${evo.length ? `<p class="sub">金枠のカードをタップで進化</p>` : ''}
-      ${opt.map((a) => (a.type === 'evoOption' ? `<button class="btn" data-act='${JSON.stringify(a)}'>${labelAction(a)}</button>` : '')).join('')}
+      ${acts.some(a => a.type === 'evoOption') ? '<p class="sub">進化どうぐは手札をタップ</p>' : ''}
       <button class="btn" data-act='{"type":"skipEvo"}'>進化を終える</button>
     </div>`;
   }
   if (s.phase === 'attack' && field) {
-    const first = fieldRole(s, battle!.seat) === '先攻' ? '先攻！ 先にダメージを入れられる' : '後攻… 相手のあとで反撃！';
-    const btn = (slot: AttackSlot, sym: string, name: string) =>
-      `<button class="atk ${slot} ${tutOn('atk')}" data-act='{"type":"chooseAttack","slot":"${slot}"}'><div class="sym">${sym}</div><div class="pw">${field[slot].power}</div><div class="fxn">${fxLabel(field, slot) || name}</div></button>`;
-    return `${hint}<p class="coach">${first}</p><div class="atk-row">
+    const b = battle!;
+    const foe = s.players[b.seat === 0 ? 1 : 0].field!;
+    const clue = b.ai === 'scripted' && b.script?.length
+      ? `ツキネコ「次は${SLOT_JA_UI[b.script[(s.turn - 1) % b.script.length]!]}だ！」` : '技を選ぼう';
+    const btn = (slot: AttackSlot, sym: string, name: string) => {
+      const power = field[slot].power;
+      const dmg = hitDamage(field[slot].effect === 'suicide' ? Math.max(0, field.hp - 10) : power, field.specialty, foe.specialty);
+      return `<button class="atk ${slot} ${tutOn('atk')}" data-act='{"type":"chooseAttack","slot":"${slot}"}'><div class="sym">${sym}</div><div class="pw">${power}${dmg !== power ? `<small>→${dmg}</small>` : ''}</div><div class="fxn">${fxLabel(field, slot) || name}</div></button>`;
+    };
+    return `<div class="read-bar"><b>${clue}</b><button id="forecast">戦闘予測</button></div><div class="atk-row">
       ${btn('circle', '○', '必殺')}
       ${btn('triangle', '△', '通常')}
       ${btn('cross', '×', '特殊')}
     </div>`;
   }
   if (s.phase === 'support') {
-    return `${hint}<div class="row">
+    const slot = s.players[battle!.seat].chosenAttack!;
+    const deck = acts.some(a => a.type === 'playSupport' && a.target === 'deck');
+    return `<div class="read-bar"><b>${SLOT_JA_UI[slot]} を選択中　手札で援護</b><button id="forecast">援護を試す</button></div>
+    <div class="row">
       <button class="btn ${tutOn('support')}" data-act='{"type":"playSupport","target":"none"}'>援護なし</button>
-      <button class="btn" data-act='{"type":"playSupport","target":"deck"}'>山札の上を裏返す</button>
-    </div><p class="sub">手札タップでも援護。山札の上は表になって効果発動</p>`;
+      ${deck ? `<button class="btn" data-act='{"type":"playSupport","target":"deck"}'>山札の上を裏返す</button>` : ''}
+    </div>`;
   }
   if (s.phase === 'resolve') {
     return `${hint}${s.lastCombat ? '' : '<button class="btn gold" data-act=\'{"type":"ackResolve"}\'>次へ</button>'}`;
   }
   return '';
-}
-
-function labelAction(a: Action): string {
-  if (a.type === 'evoOption') {
-    const id = battle?.match.players[battle.seat].hand.find((c) => c.instanceId === a.instanceId)?.cardId;
-    return id ? getCard(id).name : '進化オプション';
-  }
-  return a.type;
 }
 
 function bindBattle() {
@@ -1008,6 +1083,23 @@ function bindBattle() {
       doAct(act);
     }),
   );
+  $('#forecast')?.addEventListener('click', () => {
+    if (battle) openForecast(root, battle.match, battle.seat, doAct);
+  });
+  $('#pace')?.addEventListener('click', (e) => {
+    if (!save) return;
+    const btn = e.currentTarget as HTMLButtonElement;
+    save.flags.fastBattle = !save.flags.fastBattle;
+    btn.setAttribute('aria-pressed', String(save.flags.fastBattle));
+    btn.textContent = save.flags.fastBattle ? '▶▶ 早送り' : '▶▶ 標準';
+    persist();
+  });
+  $('#replay')?.addEventListener('click', () => {
+    cinemaKey = '';
+    clearBursts();
+    fx?.clear();
+    render();
+  });
   $('#end')?.addEventListener('click', finishBattle);
   playFinale();
   $('#giveup')?.addEventListener('click', (e) => {
@@ -1034,8 +1126,7 @@ function bindBattle() {
   $$('#myhand [data-charge]').forEach((el) => {
     const stop = (e: Event) => e.stopPropagation();
     el.addEventListener('pointerdown', stop);
-    el.addEventListener('click', stop);
-    el.addEventListener('pointerup', (e) => {
+    el.addEventListener('click', (e) => {
       e.stopPropagation();
       const iid = el.getAttribute('data-charge');
       if (iid) doAct({ type: 'charge', instanceId: iid });
@@ -1046,6 +1137,11 @@ function bindBattle() {
     const cardId = el.getAttribute('data-id');
     bindHoldInspect(el, cardId, () => {
       if (!iid || !battle) return;
+      if (!legalActions(battle.match, battle.seat).length) return;
+      if (el.dataset.usable !== 'true') {
+        if (cardId && ['summon','postKo','support','evo'].includes(battle.match.phase)) showInspect(cardId);
+        return;
+      }
       const s = battle.match;
       if (s.phase === 'summon' || s.phase === 'postKo') doAct({ type: 'summon', instanceId: iid });
       else if (s.phase === 'evo') {
@@ -1066,31 +1162,36 @@ const HOLD_MOVE_PX = 12;
 
 function bindHoldInspect(el: HTMLElement, cardId: string | null, onTap: () => void) {
   let timer = 0;
-  let held = false;
-  let sx = 0;
-  let sy = 0;
-  el.addEventListener('contextmenu', (e) => e.preventDefault());
-  el.addEventListener('pointerdown', (e) => {
-    held = false;
-    if (!cardId) return;
+  let pointer: number | null = null;
+  let sx = 0, sy = 0;
+  const cancel = () => { pointer = null; window.clearTimeout(timer); };
+  el.addEventListener('contextmenu', e => e.preventDefault());
+  el.addEventListener('keydown', e => {
+    if (e.target !== el || e.repeat) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap(); }
+    if (e.key.toLowerCase() === 'i' && cardId) showInspect(cardId);
+  });
+  el.addEventListener('pointerdown', e => {
+    if (!cardId || !e.isPrimary || e.button !== 0) return;
+    cancel();
+    pointer = e.pointerId;
     sx = e.clientX;
     sy = e.clientY;
     timer = window.setTimeout(() => {
-      held = true;
-      inspectTarget = cardId;
-      render();
+      cancel();
+      if (el.isConnected) showInspect(cardId);
     }, HOLD_INSPECT_MS);
   });
-  const clear = () => window.clearTimeout(timer);
-  el.addEventListener('pointermove', (e) => {
-    if (Math.abs(e.clientX - sx) > HOLD_MOVE_PX || Math.abs(e.clientY - sy) > HOLD_MOVE_PX) clear();
+  el.addEventListener('pointermove', e => {
+    if (pointer === e.pointerId && Math.hypot(e.clientX - sx, e.clientY - sy) > HOLD_MOVE_PX) cancel();
   });
-  el.addEventListener('pointerup', () => {
-    clear();
-    if (!held) onTap();
+  el.addEventListener('pointerup', e => {
+    if (pointer !== e.pointerId) return;
+    cancel();
+    if (Math.hypot(e.clientX - sx, e.clientY - sy) <= HOLD_MOVE_PX) onTap();
   });
-  el.addEventListener('pointerleave', clear);
-  el.addEventListener('pointercancel', clear);
+  el.addEventListener('pointerleave', cancel);
+  el.addEventListener('pointercancel', cancel);
 }
 
 function pulseField(opp: boolean) {
@@ -1105,9 +1206,8 @@ function pulseField(opp: boolean) {
 function playVsIntro() {
   const overlay = document.getElementById('vs-intro');
   if (!overlay || !battle) return;
-  if (battle.mode === 'story' && battle.nodeIndex !== undefined) {
-    void playStoryVoice(STORY[battle.nodeIndex]!.id, 'taunt');
-  }
+  const voiceNode = battle.nodeIndex !== undefined ? STORY[battle.nodeIndex] : battle.practice;
+  if (voiceNode) void playStoryVoice(voiceNode.id, 'taunt');
   sfx('vs');
   cinemaKo = false;
   finaleKey = '';
@@ -1213,6 +1313,8 @@ let cinemaKo = false;
 function finishCombatCinema() {
   window.clearTimeout(cinemaTimer);
   clearCharacterAttacks();
+  clearBursts();
+  fx?.clear();
   const cine = document.getElementById('combat-cinema');
   if (!cine || !battle) return;
   render();
@@ -1245,11 +1347,22 @@ function playCombatCinema() {
       if (ghost) ghost.style.width = pct;
     }, 380);
     const num = el.querySelector<HTMLElement>('.hpnum');
-    countUp(num, Number(num?.textContent ?? hp), hp, 520);
+    countUp(num, Number(num?.textContent ?? hp), hp, quickMotion() ? 1 : 320);
   };
-  const shown: [number, number] = [lc.hpBefore[0], lc.hpBefore[1]];
+  const shown: [number, number] = [...(lc.hpStart ?? lc.hpBefore)];
+  const updateHealth = (after: [number, number]) => {
+    for (const i of [0, 1] as const) {
+      const delta = after[i] - shown[i];
+      if (!delta) continue;
+      const art = side(i)?.querySelector('.fighter-art') ?? null;
+      if (delta > 0) sfx('heal');
+      damagePop(art, Math.abs(delta), { heal: delta > 0 });
+      setHp(i, after[i]);
+      shown[i] = after[i];
+    }
+  };
   cine.addEventListener('click', (e) => {
-    if ((e.target as HTMLElement).closest('.clash-next')) return;
+    if ((e.target as HTMLElement).closest('.clash-next, #pace, #replay')) return;
     if (cine.classList.contains('done')) return;
     finishCombatCinema();
   });
@@ -1258,7 +1371,7 @@ function playCombatCinema() {
   steps.push(() => {
     cine.classList.add('st-in');
     sfx('vs');
-    return 420;
+    return 310;
   });
   steps.push(() => {
     cine.classList.add('st-cmd');
@@ -1266,8 +1379,8 @@ function playCombatCinema() {
     flash('#ffffffaa');
     screenShake('soft');
     const o: 0 | 1 = seat === 0 ? 1 : 0;
-    say(`${SLOT_JA_UI[lc.slots[o]]} ${lc.basePowers[o]}  VS  ${SLOT_JA_UI[lc.slots[seat]]} ${lc.basePowers[seat]}`, 'compare');
-    return 760;
+    say(`${SLOT_JA_UI[lc.slots[seat]]} ${lc.basePowers[seat]}  VS  ${SLOT_JA_UI[lc.slots[o]]} ${lc.basePowers[o]}`, 'compare');
+    return 550;
   });
   for (const b of lc.beats) {
     if (b.kind === 'flip' && b.cardId) {
@@ -1276,7 +1389,7 @@ function playCombatCinema() {
         el?.classList.add('flip-on');
         sfx('flip');
         say(cinemaBannerText(b), 'flip');
-        return b.fromDeck ? 900 : 620;
+        return b.fromDeck ? 740 : 480;
       });
     } else if (b.kind === 'supportFx') {
       steps.push(() => {
@@ -1284,28 +1397,28 @@ function playCombatCinema() {
         const el = side(i);
         const pw = el?.querySelector<HTMLElement>('.cinema-cmd .pw');
         const base = Number(pw?.dataset.base ?? 0);
-        const fin = Number(pw?.dataset.final ?? base);
         say(cinemaBannerText(b), 'flip');
-        if (fin !== base && pw) {
-          countUp(pw, base, fin, 520);
+        const supported = base + lc.bonuses[i];
+        if (supported !== base && pw) {
+          countUp(pw, base, supported, 250);
           kick(el?.querySelector('.cinema-cmd') ?? null, 'pump', 700);
           sfx('powerup');
-          if (fin > base) stamp(`+${fin - base}`, 'gold', { at: pw, ms: 800 });
+          if (supported > base) stamp(`+${supported - base}`, 'gold', { at: pw, ms: 800 });
         }
-        if (b.body?.includes('HP')) {
-          fx?.heal();
-          sfx('heal');
-          const m = b.body.match(/HP\+(\d+)/);
-          if (m) damagePop(el?.querySelector('.fighter-art') ?? null, Number(m[1]), { heal: true });
-        }
+        if (b.hpAfter) updateHealth(b.hpAfter);
         return 640;
       });
     } else if (b.kind === 'special') {
       steps.push(() => {
         const i = b.actor ?? 0;
         const kind = SPECIAL_FX[b.title] ?? (b.title.includes('0') ? 'zero' : undefined);
-        if (kind) fx?.special(kind, i !== seat);
+        if (kind) kick(side(i)?.querySelector(".cinema-cmd") ?? null, "pump", 450);
         sfx('special');
+        if (b.title === '自爆') {
+          const after: [number, number] = [...shown];
+          after[i] = lc.hpBefore[i];
+          updateHealth(after);
+        }
         say(cinemaBannerText(b), 'special');
         stamp(`${b.title}!!`, 'special', { at: side(i)?.querySelector('.fighter-art') ?? null });
         if (b.title.includes('0')) {
@@ -1327,44 +1440,58 @@ function playCombatCinema() {
         const tgtSide = side(o);
         const pw = atkSide?.querySelector<HTMLElement>('.cinema-cmd .pw');
         if (pw) pw.textContent = pw.dataset.final ?? pw.textContent;
-        kick(atkSide?.querySelector('.fighter-art') ?? null, 'lunge', 520);
+        const source = atkSide?.querySelector('.fighter-art') ?? null;
+        const target = tgtSide?.querySelector('.fighter-art') ?? null;
+        kick(source, 'launch', 620);
         const fighter = s.players[i].field;
         const cardId = b.cardId ?? fighter?.cardId;
         const spec = b.specialty ?? fighter?.specialty ?? 'flame';
-        const motionStarted = fx?.windup(b.slot!, spec, i !== seat, cardId) ?? false;
+        fx?.windup(b.slot!, spec, i !== seat, cardId);
         const weak = !!lc.weakHits?.[i];
         const amount = b.amount ?? lc.damages[i];
         const skill = b.skill ?? lc.skills[i];
-        say(`${s.players[i].name} の${SLOT_NAME[b.slot!]}${skill ? `「${skill}」` : ''}！ ${amount} ダメージ${weak ? '！ 弱点！！' : '！'}`, amount > 0 ? 'hit' : 'zero');
+        if (b.slot === 'circle' && !quickMotion()) {
+          const cut = cine.querySelector<HTMLElement>('.court-cut')!;
+          const face = cut.querySelector('img')!;
+          face.src = cardArt(cardId!);
+          cut.querySelector('b')!.textContent = skill || '必殺';
+          cut.classList.toggle('reverse', i !== seat);
+          kick(cut, 'active', 440);
+        }
+        say(`${fighter?.name}　${skill || SLOT_NAME[b.slot!]}！`, 'charge');
         window.setTimeout(() => {
           if (!cine.isConnected) return;
-          fx?.attack(b.slot!, spec, i !== seat, cardId, motionStarted, amount > 0);
+          say(amount ? `${weak ? '弱点！ ' : ''}${amount} ダメージ！` : '攻撃を無効化！', amount ? 'hit' : 'zero');
           sfx(b.slot!);
+          const hp = b.hpAfter ?? lc.hpAfter;
           if (amount > 0) {
+            if (target) fx?.impact(target, spec);
             sfx(weak ? 'crit' : 'impact');
             kick(tgtSide?.querySelector('.fighter-art') ?? null, 'struck', 520);
             damagePop(tgtSide?.querySelector('.fighter-art') ?? null, amount, { weak });
-            shown[o] = lc.hpAfter[o];
+            shown[o] = hp[o];
             setHp(o, shown[o]);
             screenShake(weak || amount >= 500 ? 'hard' : 'soft');
           } else {
+            kick(target, 'guarding', 500);
             stamp('ダメージ0', 'special', { at: tgtSide?.querySelector('.fighter-art') ?? null, ms: 650 });
           }
-          if (lc.effectLabels[i].includes('すいとる') && lc.hpAfter[i] > shown[i]) {
-            damagePop(atkSide?.querySelector('.fighter-art') ?? null, lc.hpAfter[i] - shown[i], { heal: true });
-            shown[i] = lc.hpAfter[i];
+          if (hp[i] > shown[i]) {
+            damagePop(source, hp[i] - shown[i], { heal: true });
+            shown[i] = hp[i];
             setHp(i, shown[i]);
           }
-          if (weak) stamp('こうかばつぐん!!', 'weak', { ms: 900 });
-        }, 100);
-        return 1000;
+          if (weak) stamp('こうかばつぐん!!', 'weak', { ms: 650 });
+        }, quickMotion() ? 50 : 300);
+        return save?.flags.fastBattle ? 700 : 1030;
       });
     } else if (b.kind === 'ko') {
       steps.push(() => {
         const i = b.actor ?? 0;
         const el = side(i);
         el?.classList.add('is-ko');
-        fx?.ko(i !== seat);
+        const fallen = el?.querySelector('.fighter-art');
+        if (fallen) fx?.impact(fallen, s.players[i].field?.specialty ?? 'dark', true);
         sfx('ko');
         screenShake('hard');
         flash('#ffffff');
@@ -1387,7 +1514,10 @@ function playCombatCinema() {
     const step = steps[i++];
     if (!step || !battle || !cine.isConnected) return;
     const wait = step();
-    if (i < steps.length) cinemaTimer = window.setTimeout(run, quickMotion() ? Math.min(wait, 240) : wait);
+    const strike = !!cine.querySelector('.launch');
+    const delay = quickMotion() ? Math.min(wait, 240)
+      : save?.flags.fastBattle && !strike ? Math.round(wait * .52) : wait;
+    if (i < steps.length) cinemaTimer = window.setTimeout(run, delay);
   };
   run();
 }
@@ -1411,9 +1541,8 @@ function playFinale() {
   }
   finaleKey = key;
   const win = s.winner === battle.seat;
-  if (battle.mode === 'story' && battle.nodeIndex !== undefined) {
-    void playStoryVoice(STORY[battle.nodeIndex]!.id, win ? 'win' : 'lose');
-  }
+  const voiceNode = battle.nodeIndex !== undefined ? STORY[battle.nodeIndex] : battle.practice;
+  if (voiceNode) void playStoryVoice(voiceNode.id, win ? 'win' : 'lose');
   stopBgm();
   if (win) {
     sfx('fanfare');
@@ -1469,6 +1598,7 @@ function tutorialAllows(act: Action): boolean {
 function doAct(act: Action) {
   if (!battle) return;
   const givingUp = act.type === 'surrender';
+  if (act.type === 'ackResolve' && cinemaLive()) return;
   if (!givingUp && !battle.match.waitingOn.includes(battle.seat)) return;
   if (givingUp && battle.match.phase === 'gameOver') return;
   if (!givingUp) {
@@ -1484,6 +1614,7 @@ function doAct(act: Action) {
     }
   }
   sfx('lock');
+  if (act.type === 'ackResolve') clearBursts();
   if (battle.net && battle.host === false) {
     battle.net.send({ type: 'action', player: battle.seat, action: act });
     return;
@@ -1504,6 +1635,11 @@ function doAct(act: Action) {
 /** The other seat confirming the result changes nothing on screen; never cut a playing clash for it. */
 function cinemaLive(): boolean {
   return battle?.match.phase === 'resolve' && !!document.querySelector('#combat-cinema:not(.done)');
+}
+
+function preserveForecast(previous: MatchState, next: MatchState) {
+  return !!battle && previous.phase === next.phase && !next.players[battle.seat].locked
+    && !!root.querySelector('.forecast-drawer[open]');
 }
 
 function renderUnlessCinema() {
@@ -1535,12 +1671,10 @@ function pumpAi() {
       return;
     }
     const next = advanceCpu(s, battle.seat, cpu, battle.ai, battle.script);
-    if (!next) {
-      renderUnlessCinema();
-      return;
-    }
+    if (!next) return;
     battle.match = next;
-    renderUnlessCinema();
+    // An opponent locking a secret command must not dismiss an open prediction.
+    if (next.phase !== s.phase || !['attack','support'].includes(s.phase)) renderUnlessCinema();
     if (!battle || battle.match.phase === 'gameOver') return;
     if (battle.match.phase === 'resolve' && !battle.match.players[battle.seat].locked) return;
     const base = battle.match.phase === 'attack' || battle.match.phase === 'support' ? 320 : 220;
@@ -1550,7 +1684,7 @@ function pumpAi() {
 }
 
 function finishBattle() {
-  if (!battle || !save) return;
+  if (!battle || !save || screen !== 'battle' || battle.match.phase !== 'gameOver') return;
   giveupAsk = false;
   const win = battle.match.winner === battle.seat;
   const node = battle.nodeIndex !== undefined ? STORY[battle.nodeIndex] : undefined;
@@ -1560,7 +1694,7 @@ function finishBattle() {
   const baseXp = win ? fightXp : xpForLoss(fightXp);
   const bonus = yakuXp(yaku);
   const totalXp = baseXp + bonus;
-  const deck = save.decks[save.activeDeck] ?? [];
+  const deck = battle.playedDeck ?? save.decks[save.activeDeck] ?? [];
   const partnerIds = save.unlockedPartners.filter((id) => deck.includes(id));
   const before = partnerIds.map((id) => {
     const p = save!.partners[id] ?? { id, rank: 1, xp: 0, xpToNext: 58 };
@@ -1616,7 +1750,7 @@ function finishBattle() {
       missionRows = settleStoryLoot(node.id, battle.match, battle.seat, save.clearedFights, save.missionClaimed, () => 0).missions;
     }
   }
-  const rankUps = grantXp(save, totalXp);
+  const rankUps = grantXp(save, totalXp, deck);
   rankCinemaDone = false;
   badgeShown = false;
   resultAnimated = false;
@@ -1748,7 +1882,11 @@ function resultHtml() {
     }
     ${lootPanelHtml(r)}
     ${rewards.length ? `<h3 class="res-h">ゲットしたカード</h3><div class="hand res-cards">${rewards.map((id, i) => `<div class="res-card glow-${rarityOf(id)}" style="animation-delay:${0.6 + i * 0.15}s">${cardHtml(getCard(id))}${isExclusive(id) ? `<div class="sub secret-tag">秘蔵 ${escapeHtml(sourceLabel(id))}</div>` : `<div class="sub">${escapeHtml(rarityLabel(id))}</div>`}</div>`).join('')}</div>` : ''}
-    <button class="btn gold big" id="next">${win && node && node.after.length ? 'ストーリーのつづきへ ▶' : win ? 'ホームへ ▶' : 'もう一回がんばる ▶'}</button>
+    ${(!win && node) || b.mode === 'cpu' ? `<div class="retry-box">
+      ${!win ? '<p>次は「戦闘予測」で、相手が×を選んだときの残りHPを確かめよう。</p>' : ''}
+      <button class="btn" id="retry">同じ相手と再戦</button>
+      ${node ? '<button class="btn ghost" id="rethink">作戦を見直す</button>' : ''}</div>` : ''}
+    <button class="btn gold big" id="next">${win && node && node.after.length ? 'ストーリーのつづきへ ▶' : 'ホームへ ▶'}</button>
     ${badgeFirst && r?.badge ? badgeOverlayHtml(r.badge, save?.clearedFights ?? []) : ''}
     ${overlay}
   </section>`;
@@ -1874,6 +2012,16 @@ function bindResult() {
   }
   animateResult();
   playRankUpCinema();
+  $('#rethink')?.addEventListener('click', () => {
+    if (battle?.nodeIndex === undefined) return;
+    talk = { index: battle.nodeIndex, line: 0, after: false };
+    battle = null;
+    go('brief');
+  });
+  $('#retry')?.addEventListener('click', () => {
+    if (battle?.nodeIndex !== undefined) startStoryBattle(battle.nodeIndex, battle.playedDeck);
+    else if (battle?.mode === 'cpu') startPractice();
+  });
   $('#next')?.addEventListener('click', () => {
     sfx('tap');
     const b = battle;
@@ -2025,6 +2173,16 @@ function deckHtml() {
   return deckScreenHtml(s, deckTab, deckFilter, deckSpec, deckQuery);
 }
 
+function refreshDeck(resetOwned = false) {
+  const top = $('#deck-screen')?.scrollTop ?? 0;
+  const tray = $('#deck-in')?.scrollLeft ?? 0;
+  const owned = $('#deck-owned')?.scrollLeft ?? 0;
+  render();
+  $('#deck-screen')!.scrollTop = top;
+  $('#deck-in')!.scrollLeft = tray;
+  if (!resetOwned) $('#deck-owned')!.scrollLeft = owned;
+}
+
 function bindDeck() {
   bindBack();
   $$('[data-tab]').forEach((el) =>
@@ -2036,21 +2194,22 @@ function bindDeck() {
   $$('[data-filter]').forEach((el) =>
     el.addEventListener('click', () => {
       deckFilter = (el.getAttribute('data-filter') || 'all') as DeckFilter;
-      render();
-      focusDeckSearch();
+      refreshDeck(true);
     }),
   );
   $$('[data-spec]').forEach((el) =>
     el.addEventListener('click', () => {
       deckSpec = (el.getAttribute('data-spec') || 'all') as DeckSpec;
-      render();
-      focusDeckSearch();
+      refreshDeck(true);
     }),
   );
-  $('#deck-q')?.addEventListener('input', (e) => {
-    deckQuery = (e.target as HTMLInputElement).value;
-    render();
-    focusDeckSearch();
+  $('#deck-q')?.addEventListener('input', e => {
+    const input = e.target as HTMLInputElement;
+    deckQuery = input.value;
+    const next = document.createElement('template');
+    next.innerHTML = publicHtml(deckHtml());
+    $('#deck-owned')!.replaceWith(next.content.querySelector('#deck-owned')!);
+    bindAddCards();
   });
   $('#use')?.addEventListener('click', () => {
     const err = validateDeck(save!.decks[deckTab] ?? []);
@@ -2072,6 +2231,20 @@ function bindDeck() {
       render();
     }),
   );
+  bindAddCards();
+  $$('[data-rm-id]').forEach((el) => {
+    const id = el.getAttribute('data-rm-id');
+    bindHoldInspect(el, id, () => {
+      const deck = save!.decks[deckTab]!;
+      const i = deck.lastIndexOf(id ?? '');
+      if (i >= 0) deck.splice(i, 1);
+      persist();
+      refreshDeck();
+    });
+  });
+}
+
+function bindAddCards() {
   $$('[data-add]').forEach((el) => {
     const id = el.getAttribute('data-add');
     bindHoldInspect(el, id, () => {
@@ -2088,37 +2261,37 @@ function bindDeck() {
       if (isPartnerSeed(id) && partnerSeedCount(deck) >= 1) return toast('パートナーはデックに1体まで');
       deck.push(id);
       persist();
-      render();
-      focusDeckSearch();
+      refreshDeck();
     });
   });
-  $$('[data-rm-id]').forEach((el) => {
-    const id = el.getAttribute('data-rm-id');
-    bindHoldInspect(el, id, () => {
-      const deck = save!.decks[deckTab]!;
-      const i = deck.lastIndexOf(id ?? '');
-      if (i >= 0) deck.splice(i, 1);
-      persist();
-      render();
-      focusDeckSearch();
-    });
-  });
-}
-
-function focusDeckSearch() {
-  const q = $('#deck-q') as HTMLInputElement | null;
-  if (!q) return;
-  q.focus();
-  const n = q.value.length;
-  q.setSelectionRange(n, n);
 }
 
 function collectionHtml() {
   return collectionScreenHtml(save!, colFilter);
 }
 
+let colQuery = '', colGroup = '';
 function bindCollection() {
   bindBack();
+  const q = $('#collection-q') as HTMLInputElement;
+  const type = $('#collection-type') as HTMLSelectElement;
+  q.value = colQuery;
+  type.value = colGroup;
+  const update = () => {
+    colQuery = q.value;
+    colGroup = type.value;
+    const norm = (v: string) => v.normalize('NFKC').toLowerCase()
+      .replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 96));
+    const needle = norm(colQuery.trim());
+    let found = 0;
+    $$('.col-card').forEach(el => {
+      el.hidden = !!(colGroup && el.dataset.group !== colGroup) || !norm(el.dataset.search ?? '').includes(needle);
+      if (!el.hidden) found++;
+    });
+    $('#collection-count')!.textContent = found ? `${found} 種類　カードをタップして大きく見る` : '条件に合うカードがありません';
+  };
+  q.oninput = type.onchange = update;
+  update();
   $$('[data-col]').forEach((el) =>
     el.addEventListener('click', () => {
       colFilter = (el.getAttribute('data-col') || 'owned') as 'owned' | 'secret' | 'all';
@@ -2176,11 +2349,38 @@ function partnersHtml() {
   </section>`;
 }
 
+let lobby: NetClient | null = null;
+let practiceId = 'windfeather';
+
+function practiceOpponent() {
+  const node = STORY.find(n => n.id === practiceId && save?.clearedFights.includes(n.id));
+  if (node) return { name: node.battle.opponentName, face: faceSrc(node.battle.opponentFace),
+    stage: stageSrc(node.city), info: node.battle.deckTrait, node };
+  const id = STARTER_PARTNERS.find(id => id === practiceId) ?? 'windfeather';
+  return { name: getCard(id).name, face: `/art/partners/${id}.jpg`, stage: stageSrc('beginner'),
+    info: STARTER_BLURB[id], id };
+}
+
 function onlineHtml() {
   const available = hasOnlineRelay();
-  return `<section class="screen">
-    <div class="topbar"><button class="btn sm ghost" id="back">戻る</button><h2>オンライン</h2></div>
-    <p class="sub">${available ? 'ルームコードを共有して対戦できます。' : 'オンライン対戦は準備中です。CPU対戦で遊べます。'}</p>
+  const foe = practiceOpponent();
+  const cleared = STORY.filter(n => save?.clearedFights.includes(n.id));
+  const option = (id: string, name: string) => `<option value="${id}" ${id === practiceId ? 'selected' : ''}>${escapeHtml(name)}</option>`;
+  return `<section class="screen scroll practice-screen">
+    <div class="topbar"><button class="btn sm ghost" id="back">戻る</button><h2>フリー対戦</h2></div>
+    <div class="practice-stage" style="background-image:url('${foe.stage}')">
+      <img src="${foe.face}" alt=""/><b>VS　${escapeHtml(foe.name)}</b>
+    </div>
+    <label for="cpu-pick">対戦相手　<small>物語で勝つと追加</small></label>
+    <select id="cpu-pick"><optgroup label="スターター">${STARTER_PARTNERS.map(id => option(id, getCard(id).name)).join('')}</optgroup>
+      ${cleared.length ? `<optgroup label="クリア済みの相手">${cleared.map(n => option(n.id, `${n.battle.opponentName} ／ ${n.title}`)).join('')}</optgroup>` : ''}
+    </select>
+    <p class="practice-note">${escapeHtml(foe.info ?? '')}</p>
+    <button class="btn gold big" id="cpu">CPUとフリーバトル</button>
+    <p class="sub">経験値とゴールドを獲得。物語の進行とミッションは対象外。</p>
+    <h3>オンライン</h3>
+    <p class="sub">${available ? 'ルームコードを共有して対戦できます。' : 'この環境ではオンライン対戦を利用できません。'}</p>
+    <div ${available ? '' : 'hidden'}>
     <input id="oname" placeholder="表示名" value="${escapeHtml(onlineName || save?.playerName || '')}"/>
     <div class="row" style="margin-top:8px">
       <button class="btn gold" id="create" ${available ? '' : 'disabled'}>部屋を作る</button>
@@ -2190,7 +2390,7 @@ function onlineHtml() {
       <button class="btn" id="join" ${available ? '' : 'disabled'}>入室</button>
     </div>
     <p class="sub" id="ostatus" style="margin-top:12px">${available ? '部屋を作るか、ルームコードを入力してください。' : ''}</p>
-    <button class="btn ghost" id="cpu" style="margin-top:auto">CPUとフリーバトル</button>
+    </div>
   </section>`;
 }
 
@@ -2204,43 +2404,79 @@ function bindOnline() {
   });
   $('#create')?.addEventListener('click', () => void onlineCreate());
   $('#join')?.addEventListener('click', () => void onlineJoin());
-  $('#cpu')?.addEventListener('click', () => {
-    if (!save) return;
-    const deck = save.decks[save.activeDeck] ?? starterDeck(save.starter);
-    if (validateDeck(deck)) {
-      toast(validateDeck(deck)!);
-      return;
-    }
-    const seed = Date.now() % 999983;
-    battle = {
-      mode: 'cpu',
-      match: createMatch(
-        [deck, starterDeck('windfeather')],
-        [save.playerName, 'CPU ウィンドフェザー'],
-        {
-          ownedShells: save.shells,
-          partnerRanks: partnerRanks(save),
-          partnerGrowth: partnerGrowth(save),
-          forbidMoonGarb: [false, true],
-        },
-        seed,
-        tossFirst(seed),
-      ),
-      ai: 'normal',
-      seat: 0,
-    };
-    go('battle');
+  $('#cpu-pick')?.addEventListener('change', e => {
+    practiceId = (e.target as HTMLSelectElement).value;
+    sfx('tap');
+    render();
   });
+  $('#cpu')?.addEventListener('click', startPractice);
+}
+
+function startPractice() {
+  if (!save) return;
+  if (lobby) {
+    lobby.onMsg = null;
+    lobby.close();
+    lobby = null;
+  }
+  const deck = save.decks[save.activeDeck] ?? starterDeck(save.starter);
+  const error = validateDeck(deck);
+  if (error) { toast(error); return; }
+  const seed = Date.now() % 999983;
+  const foe = practiceOpponent();
+  const growth = { ownedShells: save.shells, partnerRanks: partnerRanks(save), partnerGrowth: partnerGrowth(save) };
+  const match = foe.node
+    ? createStoryMatch(foe.node, deck, save.playerName, seed, growth)
+    : createMatch([deck, starterDeck(foe.id!)], [save.playerName, `CPU ${foe.name}`],
+        { ...growth, partnerGrowthBySeat: [growth.partnerGrowth, {}], forbidMoonGarb: [false, true] },
+        seed, tossFirst(seed));
+  battle = { mode: 'cpu', match, practice: foe.node, cpuFace: foe.face, seat: 0,
+    ai: foe.node?.battle.ai ?? 'normal', script: foe.node?.battle.script };
+  go('battle');
+}
+
+async function connectLobby() {
+  if (lobby) {
+    lobby.onMsg = null;
+    lobby.close();
+  }
+  const net = new NetClient();
+  lobby = net;
+  try {
+    await net.connect(defaultWsUrl());
+    if (lobby !== net || screen !== 'online') { net.close(); return null; }
+    return net;
+  } catch {
+    if (net === lobby) {
+      lobby = null;
+      toast('対戦サーバーに接続できません。CPU戦は遊べます。');
+    }
+    return null;
+  }
+}
+
+function leaveDisconnectedRoom(net: NetClient) {
+  if (net !== lobby) return;
+  net.onMsg = null;
+  net.close();
+  lobby = null;
+  roomCode = '';
+  if (screen === 'battle' && battle?.net === net) {
+    // Keep a settled result available when the other player exits first.
+    if (battle.match.phase === 'gameOver') return;
+    battle = null;
+    giveupAsk = false;
+    go('online');
+    toast('接続が切れたため、勝敗を記録せずに対戦を終了しました。');
+  } else if (screen === 'online') {
+    render();
+    toast('接続が切れました。もう一度入室してください。');
+  }
 }
 
 async function onlineCreate() {
-  const net = new NetClient();
-  try {
-    await net.connect(defaultWsUrl());
-  } catch {
-    toast('サーバに繋がらない。npm run server');
-    return;
-  }
+  const net = await connectLobby();
+  if (!net) return;
   net.onMsg = (m) => {
     if (m.type === 'created') {
       roomCode = m.code;
@@ -2254,24 +2490,20 @@ async function onlineCreate() {
     if (m.type === 'hello') {
       startOnlineHost(net, m.deck, m.name, pendingOnlineSeed);
     }
-    if (m.type === 'action' && battle) {
-      battle.match = submit(battle.match, m.player, m.action as Action);
+    if (m.type === 'action' && battle && battle.net === net) {
+      const previous = battle.match;
+      battle.match = submit(previous, m.player, m.action as Action);
       net.send({ type: 'state', state: battle.match });
-      renderUnlessCinema();
+      if (!preserveForecast(previous, battle.match)) renderUnlessCinema();
     }
-    if (m.type === 'left') toast('切断');
+    if (m.type === 'left') leaveDisconnectedRoom(net);
   };
   net.send({ type: 'create' });
 }
 
 async function onlineJoin() {
-  const net = new NetClient();
-  try {
-    await net.connect(defaultWsUrl());
-  } catch {
-    toast('サーバに繋がらない');
-    return;
-  }
+  const net = await connectLobby();
+  if (!net) return;
   net.onMsg = (m) => {
     if (m.type === 'joined') $('#ostatus')!.textContent = '入室した。ホスト待機…';
     if (m.type === 'hello') {
@@ -2279,11 +2511,13 @@ async function onlineJoin() {
       net.send({ type: 'hello', name: onlineName || save!.playerName, deck });
       beginOnlineGuest(net, m.deck, m.seed, m.name);
     }
-    if (m.type === 'state' && battle) {
-      const wasResolve = battle.match.phase === 'resolve';
+    if (m.type === 'state' && battle && battle.net === net) {
+      const previous = battle.match;
       battle.match = m.state as MatchState;
-      if (!(wasResolve && cinemaLive())) render();
+      if (preserveForecast(previous, battle.match)) return;
+      if (!(previous.phase === 'resolve' && cinemaLive())) render();
     }
+    if (m.type === 'left') leaveDisconnectedRoom(net);
     if (m.type === 'error') toast(m.message);
   };
   net.send({ type: 'join', code: roomCode || ($('#code') as HTMLInputElement).value });
@@ -2298,7 +2532,7 @@ function startOnlineHost(net: NetClient, guestDeck: string[], guestName: string,
     mode: 'online',
     match: createMatch(
       [deck, g.slice(0, 30)],
-      [save.playerName, guestName || '相手'],
+      [onlineName || save.playerName, guestName || '相手'],
       { ownedShells: save.shells, partnerRanks: partnerRanks(save), partnerGrowth: partnerGrowth(save) },
       seed,
       tossFirst(seed),
@@ -2333,11 +2567,17 @@ function beginOnlineGuest(net: NetClient, hostDeck: string[], seed: number, host
 }
 
 function settingsHtml() {
-  return settingsScreenHtml(isMuted(), settingsWipeAsk);
+  return settingsScreenHtml(isMuted(), settingsWipeAsk, !!save?.flags.fastBattle);
 }
 
 function bindSettings() {
   bindBack();
+  $('#battle-speed')?.addEventListener('click', () => {
+    if (!save) return;
+    save.flags.fastBattle = !save.flags.fastBattle;
+    persist();
+    render();
+  });
   $('#mute')?.addEventListener('click', () => {
     setMuted(!isMuted());
     if (!isMuted()) startBgm();

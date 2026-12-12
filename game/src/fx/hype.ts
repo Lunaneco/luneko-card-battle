@@ -29,6 +29,12 @@ export function fxHoldLeft(): number {
   return Math.max(0, holdUntil - Date.now());
 }
 
+export function clearBursts() {
+  layer?.querySelectorAll('.hype-stamp, .dmg-pop, .cut-in, .hype-flash, .confetti, .coin-burst').forEach(el => el.remove());
+  document.getElementById('screen-root')?.classList.remove('shake-soft', 'shake-hard');
+  holdUntil = 0;
+}
+
 function spawn(html: string, life: number): HTMLElement | null {
   if (!layer) return null;
   const wrap = document.createElement('div');
@@ -57,6 +63,7 @@ export type StampKind = 'hit' | 'weak' | 'ko' | 'evo' | 'garb' | 'start' | 'win'
 
 /** Giant manga-style text slammed onto the screen. */
 export function stamp(text: string, kind: StampKind = 'hit', opts: { at?: Element | null; sub?: string; ms?: number } = {}) {
+  if (reduced()) return;
   const ms = opts.ms ?? (kind === 'ko' || kind === 'win' || kind === 'start' ? 1300 : 900);
   const pos = opts.at ? centerOf(opts.at) : null;
   const style = pos ? ` style="left:${pos.x}px;top:${pos.y}px"` : '';
@@ -68,6 +75,7 @@ export function stamp(text: string, kind: StampKind = 'hit', opts: { at?: Elemen
 
 /** Floating damage / heal number over an element. */
 export function damagePop(at: Element | null, amount: number, opts: { weak?: boolean; heal?: boolean } = {}) {
+  if (reduced()) return;
   const p = centerOf(at);
   const cls = opts.heal ? 'heal' : opts.weak ? 'weak' : amount >= 500 ? 'big' : '';
   const label = opts.heal ? `+${amount}` : `-${amount}`;

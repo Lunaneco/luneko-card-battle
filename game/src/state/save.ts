@@ -182,10 +182,10 @@ export function addCards(s: SaveData, ids: string[]) {
   }
 }
 
-export function grantXp(s: SaveData, amount: number): RankUpEvent[] {
+export function grantXp(s: SaveData, amount: number, deck = s.decks[s.activeDeck]): RankUpEvent[] {
   const events: RankUpEvent[] = [];
   for (const id of s.unlockedPartners) {
-    const inDeck = s.decks[s.activeDeck]?.includes(id);
+    const inDeck = deck?.includes(id);
     if (!inDeck) continue;
     const p = s.partners[id] ?? { id, rank: 1, xp: 0, xpToNext: xpNeeded(1), bonuses: [] };
     const from = p.rank;

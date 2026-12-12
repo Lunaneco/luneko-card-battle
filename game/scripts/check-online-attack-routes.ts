@@ -186,7 +186,16 @@ try {
         await pages[seat]!.screenshot({ path: file });
         screenshots.push(file);
       }
-      results.push({ hostSlot, guestSlot, protectedSeat, room, synchronizedAttackEvents: attacks,
+      // Disconnection must release either seat without recording a win or loss.
+      const survivor = protectedSeat ?? 0;
+      const page = pages[survivor]!;
+      const readSave = () => page.evaluate(() => localStorage.getItem('luneko-save-v2'));
+      const beforeDisconnect = await readSave();
+      await pages[survivor === 0 ? 1 : 0]!.close();
+      await page.locator('#create').waitFor({ state: 'visible', timeout: 5000 });
+      assert.equal(await readSave(), beforeDisconnect);
+      assert.equal(await page.locator('#combat-cinema').count(), 0);
+      results.push({ hostSlot, guestSlot, protectedSeat, room, survivor, synchronizedAttackEvents: attacks,
         preservedDuringPeerAck, peerAckTimeline, checkingSeats, playback, screenshots, passed: true });
     } finally { await Promise.all(contexts.map(context => context.close())); }
   }

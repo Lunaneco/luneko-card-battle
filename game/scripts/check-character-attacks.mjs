@@ -17,13 +17,12 @@ try {
     const { beasts } = await import('/src/data/cards.ts');
     const { ATTACK_MOTIONS } = await import('/src/data/attackMotions.ts');
     const { prepareResolveDemo } = await import('/src/engine/battle.ts');
-    const { cardArt } = await import('/src/ui/card.ts');
     const demo = prepareResolveDemo();
     return {
       ids: beasts().map((beast) => beast.id), motions: ATTACK_MOTIONS,
       expected: demo.lastCombat.beats.filter((beat) => beat.kind === 'hit').map((beat) => ({
         actor: beat.actor, cardId: demo.players[beat.actor].field.cardId, slot: beat.slot,
-        art: cardArt(demo.players[beat.actor].field.cardId),
+        art: ATTACK_MOTIONS[demo.players[beat.actor].field.cardId].poster,
       })),
     };
   });
@@ -80,6 +79,7 @@ try {
           const record = {
             cardId: image.dataset.character, slot: image.dataset.slot, src: image.getAttribute('src'),
             actor: Number(fighter?.dataset.seat), fighterArt: fighter?.querySelector('.fighter-art img')?.getAttribute('src'),
+            attachedToActor: fighter?.querySelector('.fighter-art') === image.parentElement,
             mirrored, still: image.classList.contains('still'), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
             transform: style.transform, opacity: style.opacity,
             naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight,
@@ -102,6 +102,7 @@ try {
         assert.equal(actor.slot, expected.slot, 'slot-specific FX accompany the correct attack');
         assert.equal(actor.fighterArt, expected.art, 'motion matches the current fighter portrait');
         assert.equal(actor.connected, true);
+        assert.equal(actor.attachedToActor, true, 'motion must render inside the attacking fighter');
         assert.ok(actor.naturalWidth > 0 && actor.naturalHeight > 0 && actor.width > 0 && actor.height > 0);
         assert.equal(actor.opacity, '1', 'motion was visibly ready during its beat');
         assert.equal(actor.mirrored, expected.actor === 1);

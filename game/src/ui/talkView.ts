@@ -36,6 +36,8 @@ export function talkSceneHtml(v: {
   chapter?: string;
   /** Line counter, e.g. 2/5. */
   progress?: string;
+  previous?: boolean;
+  memory?: '試合前' | '勝利後';
 }): string {
   const fallback = v.fallback && v.fallback !== v.face ? v.fallback : '';
   const onerr = fallback
@@ -48,13 +50,14 @@ export function talkSceneHtml(v: {
     <div class="talk-stage" style="background-image:url('${esc(v.stage)}')"></div>
     <div class="talk-veil"></div>
     <div class="talk-top">
-      <p class="talk-city">${esc(v.city)}${v.title ? `　${esc(v.title)}` : ''}</p>
-      <button type="button" class="talk-skip" id="talk-skip">スキップ ▶▶</button>
+      ${v.previous ? '<button type="button" id="talk-prev" aria-label="前のセリフ">◀</button>' : ''}
+      <p class="talk-city">${v.memory ? `回想・${v.memory}　` : ''}${esc(v.city)}${v.title ? `　${esc(v.title)}` : ''}</p>
+      <button type="button" class="talk-skip" id="talk-skip">${v.memory ? '回想を終了' : 'スキップ ▶▶'}</button>
     </div>
     <div class="talk-art${loud}"><div class="talk-frame"${mood}><img class="talk-face" src="${esc(v.face)}" alt=""${onerr}/></div></div>
     <div class="talk-dock">
       <div class="bubble" style="--plate:${plate}"><div class="sp">${esc(v.speaker)}</div><div class="tx" data-full="${esc(v.text)}">${esc(v.text)}</div><i class="talk-next">▼</i></div>
-      <p class="talk-hint">タップで進む${v.progress ? `　${esc(v.progress)}` : ''}</p>
+      <p class="talk-hint">${v.memory ? `回想・${v.memory}　` : ''}タップで進む${v.progress ? `　${esc(v.progress)}` : ''}</p>
     </div>
     ${
       v.chapter

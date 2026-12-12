@@ -1,3 +1,4 @@
+import { attackMotionFor } from '../fx/characterAttack';
 import { getCard } from '../data/cards';
 import { firstStrikeFromField, hitOrder } from '../engine/battle';
 import { SLOT_JA, type CombatBeat, type LastCombat, type MatchState } from '../engine/types';
@@ -18,10 +19,10 @@ export function fieldSeatBadge(s: MatchState, seat: 0 | 1): string {
   return fieldHasFirstStrike(s, seat) ? `${role}・先制` : role;
 }
 
-export function roleBadgeHtml(s: MatchState, seat: 0 | 1): string {
+export function roleBadgeHtml(s: MatchState, seat: 0 | 1, hideCommands = false): string {
   const role = fieldRole(s, seat);
   const kind = role === '先攻' ? 'first' : 'second';
-  const sen = fieldHasFirstStrike(s, seat);
+  const sen = !hideCommands && fieldHasFirstStrike(s, seat);
   return `<span class="role-badge ${kind}">${role}</span>${sen ? '<span class="role-badge sen">先制</span>' : ''}`;
 }
 
@@ -143,6 +144,10 @@ function hpPctOf(hp: number, max: number): number {
   return Math.max(0, Math.min(100, Math.round((hp / Math.max(1, max)) * 100)));
 }
 
+function esc(text: string) {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 function sideHtml(s: MatchState, lc: LastCombat, i: 0 | 1, mine: boolean, played: boolean): string {
   const f = s.players[i].field;
   const fx = lc.effectLabels[i]
@@ -153,15 +158,17 @@ function sideHtml(s: MatchState, lc: LastCombat, i: 0 | 1, mine: boolean, played
   const first = lc.hitFirst === i && lc.first[i] && !lc.first[o];
   const math = powerMath(lc, i);
   const maxHp = f?.maxHp ?? Math.max(lc.hpBefore[i], 1);
-  const hp = played ? lc.hpAfter[i] : lc.hpBefore[i];
+  const hp = played ? lc.hpAfter[i] : (lc.hpStart ?? lc.hpBefore)[i];
   const ko = lc.hpAfter[i] <= 0;
   const spec = f?.specialty ?? 'flame';
-  const art = f ? cardArt(f.cardId) : '/art/ui/cardback.jpg';
+  const art = f ? attackMotionFor(f.cardId)?.poster ?? cardArt(f.cardId) : '/art/ui/cardback.jpg';
   const weak = !!lc.weakHits?.[i];
   return `<div class="cinema-side clash-side ${mine ? 'me' : 'you'} spec-${spec}${played && ko ? ' is-ko' : ''}" data-seat="${i}" data-atk="${lc.powers[i]}" data-dealt="${dmg}" data-hp-before="${lc.hpBefore[i]}" data-hp-after="${lc.hpAfter[i]}" data-max-hp="${maxHp}">
+    <div class="fighter-art" data-move="${lc.slots[i]}">
+      <img class="rest-pose" src="${art}" alt=""/><i class="trail"></i><i class="guard-ring"></i><div class="fighter-ko">撃破</div>
+    </div>
     <div class="clash-fighter">
-      <div class="fighter-art"><img src="${art}" alt=""/><div class="fighter-ko">撃破</div></div>
-      <div class="cinema-who">${s.players[i].name}${first ? ' <span class="role-badge sen">先制</span>' : ''}</div>
+      <div class="cinema-who">${esc(s.players[i].name)}${first ? ' <span class="role-badge sen">先制</span>' : ''}</div>
       <div class="fighter-name">${f?.name ?? ''}</div>
       <div class="clash-hp">
         <div class="clash-bar"><i class="ghost" style="width:${hpPctOf(hp, maxHp)}%"></i><i class="fill" style="width:${hpPctOf(hp, maxHp)}%"></i></div>
@@ -185,29 +192,29 @@ function sideHtml(s: MatchState, lc: LastCombat, i: 0 | 1, mine: boolean, played
 }
 
 /** Fighting-game style resolve: two fighters, commands slam, supports flip, hits land. */
-export function resolveBoardHtml(s: MatchState, seat: 0 | 1, opts: { played?: boolean } = {}): string {
+export function resolveBoardHtml(s: MatchState, seat: 0 | 1, opts: { played?: boolean; stage?: string; fast?: boolean } = {}): string {
   const lc = s.lastCombat;
   if (!lc) return '';
   const played = !!opts.played;
-  const firstFlip = lc.beats.find((b) => b.kind === 'flip' && b.fromDeck && b.body);
-  const banner = played ? resultBannerText(s, seat) : firstFlip ? cinemaBannerText(firstFlip) : 'こうげきけっか';
+  const banner = played ? resultBannerText(s, seat) : 'コマンド公開！';
   const you = seat === 0 ? 1 : 0;
+  const first = lc.hitFirst === seat ? '自分' : '相手';
   const order = lc.first[lc.hitFirst] && !lc.first[lc.hitFirst === 0 ? 1 : 0]
-    ? `${s.players[lc.hitFirst].name} が先制`
-    : `${s.players[s.active].name} が先に攻撃`;
-  return `<div class="combat-cinema clash ${played ? 'played done' : ''}" id="combat-cinema" data-played="${played ? '1' : '0'}">
-    <div class="clash-veil"></div>
-    <div class="clash-lines"></div>
-    ${sideHtml(s, lc, you, false, played)}
-    <div class="cinema-vs clash-center">
-      <div class="vs-badge">VS</div>
-      <div class="hit-order">${order}</div>
-    </div>
+    ? `${first}が先制！` : `${first}から攻撃`;
+  return `<div class="combat-cinema clash duel ${played ? 'played done' : ''}" id="combat-cinema" data-played="${played ? '1' : '0'}">
+    <header class="court-head"><b>TURN ${s.turn}</b><strong>${order}</strong>
+      <button id="pace" aria-pressed="${!!opts.fast}" aria-label="演出の早送り">▶▶ ${opts.fast ? '早送り' : '標準'}</button>
+    </header>
+    <div class="court" style="background-image:url('${opts.stage ?? '/art/stages/beginner.jpg'}')"><i></i><i></i></div>
+    <div class="court-cut" aria-hidden="true"><img alt=""/><b></b></div>
     ${sideHtml(s, lc, seat, true, played)}
-    <div class="cinema-banner pop" id="cinema-banner" data-kind="${played ? 'end' : firstFlip ? 'flip' : 'compare'}">${banner}</div>
-    <p class="sub recap">${resolveRecapText(s)}</p>
-    <button class="btn gold clash-next" data-act='{"type":"ackResolve"}'>次へ ▶</button>
-    <p class="clash-skip">タップでスキップ</p>
+    ${sideHtml(s, lc, you, false, played)}
+    <div role="status" class="cinema-banner pop" id="cinema-banner" data-kind="${played ? 'end' : 'compare'}">${esc(banner)}</div>
+    <div class="court-buttons">
+      <button class="btn ghost" id="replay" type="button">↻ もう一度見る</button>
+      <button class="btn gold clash-next" data-act='{"type":"ackResolve"}'>次へ ▶</button>
+      <button class="clash-skip" type="button">タップでスキップ　▶▶</button>
+    </div>
   </div>`;
 }
 
@@ -219,8 +226,11 @@ export function resultBannerText(s: MatchState, seat: 0 | 1): string {
   const meKo = lc.hpAfter[seat] <= 0;
   const youKo = lc.hpAfter[o] <= 0;
   if (youKo && meKo) return '相打ち！！';
+  if (youKo && s.players[seat].kos === 2 && s.players[o].kos === 2) return '決着！ 最後の一撃が届いた！';
+  if (youKo && lc.hitFirst === o && lc.damages[o] > 0 && lc.hpAfter[seat] <= 100) return 'ギリギリで耐えた！ 反撃成功！！';
   if (youKo) return `${s.players[o].field?.name ?? 'あいて'} を撃破！！`;
   if (meKo) return `${s.players[seat].field?.name ?? 'じぶん'} がやられた…！`;
+  if (lc.damages[o] === 0 && lc.damages[seat] > 0 && lc.basePowers[o] > 0) return `読み勝ち！ 相手の${SLOT_JA[lc.slots[o]]}を封じた！`;
   if (lc.damages[seat] > lc.damages[o]) return `押してる！ ${lc.damages[seat]} ダメージ！`;
   if (lc.damages[seat] < lc.damages[o]) return `くらった… 次でやり返せ！`;
   return '互角！！';

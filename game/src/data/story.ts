@@ -482,6 +482,8 @@ export const STORY: StoryNode[] = [
     after: [
       { speaker: 'ツキネコ', face: 'tsukineko', mood: 'sad', text: '……負けた。くやしい。すっごく、くやしい！' },
       { speaker: 'ツキネコ', face: 'tsukineko', mood: 'smile', text: 'でも、あんたの手、まっすぐで嫌いじゃない。雷月の殻、持っていきな。次は負けないから！' },
+      { speaker: 'あなた', face: 'player', text: '待って！　そのカード、落としたよ。……あれ？　名前のとこ、真っ白だ。' },
+      { speaker: 'ツキネコ', face: 'tsukineko', text: '……ありがと。こいつの席は、いつもデックの隣。どの勝負にも連れてくんだ。' },
       { speaker: 'ツキネコ', face: 'tsukineko', text: 'わたしは先に、ゼロヒトの足跡を追う。あんたはブルームコートへ。……花のトゲには気をつけなよ。' },
     ],
   },
@@ -827,8 +829,8 @@ export const STORY: StoryNode[] = [
     title: '決着！ ツキネコの本気',
     before: [
       { speaker: 'ツキネコ', face: 'tsukineko', text: 'また会ったね。……執事から聞いた？ わたしの相棒のこと。' },
-      { speaker: 'ツキネコ', face: 'tsukineko', mood: 'sad', text: 'そう。ゼロヒトに消された。カードの名前の欄は、ずっと空欄のまま。だから、わたしがあいつを倒す。' },
-      { speaker: 'あなた', face: 'player', text: 'ひとりで行かないで。いっしょに倒そう！' },
+      { speaker: 'ツキネコ', face: 'tsukineko', mood: 'sad', text: 'あんたが拾ってくれた、あのカードだよ。ゼロヒトに名前を消された日から、一度もこっちを向いてくれない。' },
+      { speaker: 'あなた', face: 'player', text: 'だから毎回、デックの隣に……。ツキネコ、今度はこっちにも席を空けてよ。一緒に行こう！' },
       { speaker: 'ツキネコ', face: 'tsukineko', mood: 'smirk', text: '止めたいなら、本気のわたしに勝ってからにしな！ 手加減なしの闇月札、くらいな！' },
     ],
     battle: {
@@ -870,8 +872,8 @@ export const STORY: StoryNode[] = [
       unlockShell: 'cleftshell',
     },
     after: [
-      { speaker: 'ツキネコ', face: 'tsukineko', mood: 'sad', text: '……負けた。あの空欄を見るたび、ひとりでも早く倒さなきゃって、焦ってた。' },
-      { speaker: 'あなた', face: 'player', text: 'あんたの本気、ちゃんと届いたよ。今度は、その力をいっしょに使おう！' },
+      { speaker: 'ツキネコ', face: 'tsukineko', mood: 'sad', text: '……負けた。最後の一手、つい隣を見ちゃった。いつもなら、あの子が先に飛び出してたから。' },
+      { speaker: 'あなた', face: 'player', text: 'その一手、すごかった。次はさ、こっちが迷ったら、隣から教えてくれる？' },
       { speaker: 'ツキネコ', face: 'tsukineko', mood: 'smile', text: 'これ、欠け月の殻。あんたに預ける。……いっしょに行こう、相棒。ゼロヒトをぶっ飛ばしに！' },
     ],
   },
@@ -931,7 +933,7 @@ export const STORY: StoryNode[] = [
     before: [
       { speaker: 'ニャンルナ', face: 'nyanluna', mood: 'stern', text: '工房で話しきれなかったことよ。ゼロヒトとわたしは、いっしょにルナネットのルールを作ったの。' },
       { speaker: 'ニャンルナ', face: 'nyanluna', mood: 'tired', text: 'でも、あいつは「もう飽きた」と、わたしの鍵まで奪った。ひとりで止めようとして、止められなかった。' },
-      { speaker: 'ニャンルナ', face: 'nyanluna', mood: 'stern', text: 'だから最後の試験。わたしの本気のデックに勝てなければ、塔へは行かせない！' },
+      { speaker: 'ニャンルナ', face: 'nyanluna', mood: 'stern', text: 'あなたまで相棒を失ったら、わたし……。最後の試験よ。わたしの本気のデックに勝てなければ、塔へは行かせない！' },
     ],
     battle: {
       id: 'sky-2',
@@ -1075,12 +1077,12 @@ export const STORY: StoryNode[] = [
     title: '決戦！ ゼロヒト',
     before: [
       { speaker: 'ゼロヒト', face: 'zero', mood: 'smirk', text: 'ゼロヒトだ。このルナネットのルールを作った、もう一人の管理人さ。' },
-      { speaker: 'ゼロヒト', face: 'zero', text: 'ルールを作って、遊んで、全部わかっちゃった。だから飽きた。飽きたものは、消す。それだけ。' },
+      { speaker: 'ゼロヒト', face: 'zero', text: '次に何を出すか、誰が勝つか、ぜんぶ読める。もう飽きたよ。この世界、消して最初から作り直そうと思ってさ。' },
       { speaker: 'ゼロヒト', face: 'zero', mood: 'smirk', text: 'この勝負できみが勝てたら、奪った鍵は返すよ。きみに、それができるならね。' },
       { speaker: 'ニャンルナ', face: 'nyanluna', mood: 'stern', text: 'ふざけないで！ ここには、カードを大事にしてる子たちがいるの！ あなたのおもちゃじゃない！' },
       { speaker: 'ゼロヒト', face: 'zero', mood: 'smirk', text: '山札を並べ、手札を入れ替え、相棒を底に沈める。何度でも、同じ手で勝つ。見せてあげるよ。' },
       { speaker: 'ツキネコ', face: 'tsukineko', text: '記録と同じだ！ あいつの攻撃は ○→○→×→△→○ のくり返し！ 同じ手なら、読み切れる！' },
-      { speaker: 'あなた', face: 'player', text: 'ツキネコ、助かった！ いくぞ、相棒！ みんながつないだこの手で、ぶっ飛ばす！！' },
+      { speaker: 'あなた', face: 'player', text: '聞こえたよ、ツキネコ！　隣、空けといてよかった！　いくぞ、相棒。あいつの読みをぶっ飛ばせ！！' },
     ],
     battle: {
       id: 'tower-zero',
@@ -1127,12 +1129,16 @@ export const STORY: StoryNode[] = [
       { speaker: 'ゼロヒト', face: 'zero', mood: 'cracked', text: '……負けた。同じ手で、負けた。' },
       { speaker: 'ゼロヒト', face: 'zero', mood: 'cracked', text: '管理人の鍵は返す。山札までいじったのに。……勝てないと、こんなに悔しいんだね。' },
       { speaker: 'ニャンルナ', face: 'nyanluna', mood: 'stern', text: '鍵は返してもらう。でも、あなたが消したデータも、壊した信頼も、すぐには戻らない。これから、ずっと直していくのよ。' },
-      { speaker: 'ニャンルナ', face: 'nyanluna', mood: 'smile', text: '……灯台から通信よ。灯りが戻って、迷子たちが家に帰ってる。工房も、コートの修理を始めたわ！' },
-      { speaker: 'ツキネコ', face: 'tsukineko', mood: 'sad', text: '……相棒の欄は、空欄のまま。戻らないものも、ある。' },
-      { speaker: 'ツキネコ', face: 'tsukineko', mood: 'smile', text: 'でもさ、空欄でもわたしは強い。それを証明できたのは、あんたのおかげ。ありがと、相棒！' },
+      { speaker: 'ニャンルナ', face: 'nyanluna', mood: 'smile', text: '……待って。バッジが光ってる。みんなの声よ！' },
+      { speaker: 'ファイアフライテイル（通信）', face: 'fireflytail', text: '見える？　灯台、ついたよ！　迷子の子も、ちゃんとおうちに帰れたよ！' },
+      { speaker: 'ギアスミス（通信）', face: 'gearsmith', text: 'こっちも一面、直ったぞ！　おい、押すなって！　もう挑戦者が並んでやがる！' },
+      { speaker: 'ツキネコ', face: 'tsukineko', mood: 'sad', text: '……ねえ。わたしのカード、まだ空欄だ。名前、戻らなかったな。' },
+      { speaker: 'ツキネコ', face: 'tsukineko', mood: 'smile', text: 'でも、今日の勝負はこいつも一緒に見たんだ。……あんた、最後にわたしの方を見て、笑ったでしょ。' },
+      { speaker: 'あなた', face: 'player', text: 'だって、あの声で勝てるってわかったから！　次も隣、空けとくよ。' },
+      { speaker: 'ツキネコ', face: 'tsukineko', mood: 'smirk', text: '次は向かい側！　勝ったまま逃げる気？' },
       { speaker: 'モチニャフェ', face: 'mochi', mood: 'smile', text: 'ふぇ〜' },
       { speaker: 'あなた', face: 'player', text: 'やったぞ、相棒！ ルナネットを取り戻した！！' },
-      { speaker: 'ニャンルナ', face: 'nyanluna', mood: 'smile', text: 'あなたたちが守ったバトルは、まだ続くわ。まずは胸を張って帰りましょう。みんなが待ってる！' },
+      { speaker: 'ニャンルナ', face: 'nyanluna', mood: 'smile', text: 'ふふっ。じゃあ、コートの再開を祝って、六番勝負を開きましょう！　最初の挑戦者は、もう目の前にいるわね。' },
     ],
   },
   {
@@ -1140,8 +1146,8 @@ export const STORY: StoryNode[] = [
     city: 'tower',
     title: 'ライバル再戦！ 空欄の刃',
     before: [
-      { speaker: 'ツキネコ', face: 'tsukineko', text: 'ゼロヒトは、ニャンルナに見張られて修理中。……わたしのカードは、今日も空欄のまま。' },
-      { speaker: 'ツキネコ', face: 'tsukineko', mood: 'smile', text: 'でも、強くなる理由まで消えてない。今度は自分のために、あんたとガチでやりたい！' },
+      { speaker: 'ツキネコ', face: 'tsukineko', text: '再開記念、第一試合！　塔の上なら、街のみんなにも見えるでしょ。……このカードは、いつもどおりデックの隣。' },
+      { speaker: 'ツキネコ', face: 'tsukineko', mood: 'smile', text: 'で、あんたはわたしの向かい側。やっと、何も心配しないで本気で戦える！' },
     ],
     battle: {
       id: 'extra-tsuki',
@@ -1178,7 +1184,7 @@ export const STORY: StoryNode[] = [
       unlockShell: 'clearshell',
     },
     after: [
-      { speaker: 'ツキネコ', face: 'tsukineko', mood: 'sad', text: '……また負けた！ ブランクファングは、空欄の名前の刃。引き直さず無敗なら、あんたに預ける！' },
+      { speaker: 'ツキネコ', face: 'tsukineko', mood: 'sad', text: 'ああっ、また負けた！　引き直さず無敗なら、わたしの切り札「ブランクファング」をあんたに預ける！' },
       { speaker: 'ツキネコ', face: 'tsukineko', mood: 'smile', text: '澄み月の殻もつけといてあげる。またここで勝負しよう。次は負けないからね、相棒！' },
     ],
   },
@@ -1187,7 +1193,7 @@ export const STORY: StoryNode[] = [
     city: 'beginner',
     title: 'すきまの番人マージン',
     before: [
-      { speaker: 'マージン', face: 'margin', text: 'クリアおめでとう。おれはマージン、ルールのすきまに住んでる。すきまの速さ、見たくないか？' },
+      { speaker: 'マージン', face: 'margin', text: '第二試合は、始まりのコートで。おれはマージン。ほら、きみがまばたきしたすきに……もう一枚、出したぞ。' },
     ],
     battle: {
       id: 'extra-plot',
@@ -1222,6 +1228,7 @@ export const STORY: StoryNode[] = [
     },
     after: [
       { speaker: 'マージン', face: 'margin', text: 'いい読みだ。全部「山札の上」の援護で勝てたら、迅月札をやる！ すきまの札だ。' },
+      { speaker: 'あなた', face: 'player', text: 'あれ、招待状まで手札に入ってる！　次はフロストコートだ！' },
     ],
   },
   {
@@ -1229,7 +1236,9 @@ export const STORY: StoryNode[] = [
     city: 'ice',
     title: 'とけない雪だるまスノーランプ',
     before: [
-      { speaker: 'スノーランプ', face: 'snowlump', mood: 'smile', text: 'ぼく、スノーランプ！ とけても、またかたまる！ 何回でも、ぶつかろ！' },
+      { speaker: 'スノーランプ', face: 'snowlump', mood: 'smile', text: '第三試合は、ぼく、スノーランプ！　招待状、読めた？　雪で書いたから、とけちゃったかと思った！' },
+      { speaker: 'あなた', face: 'player', text: '最後のとこだけ。ええっと……「手かげん、しな……」' },
+      { speaker: 'スノーランプ', face: 'snowlump', mood: 'smile', text: '「しないでね！」だよ！　ぼく、とけてもまた固まるから！' },
     ],
     battle: {
       id: 'extra-yuki',
@@ -1264,6 +1273,7 @@ export const STORY: StoryNode[] = [
     },
     after: [
       { speaker: 'スノーランプ', face: 'snowlump', mood: 'smile', text: 'とけちゃった〜！ 潮月の殻、あげる！ またあそぼうね！' },
+      { speaker: 'スノーランプ', face: 'snowlump', text: '次はギアコートだよ！　今度の招待状は、ぬれても平気な鉄の板！' },
     ],
   },
   {
@@ -1272,6 +1282,8 @@ export const STORY: StoryNode[] = [
     title: '糸なし人形スレッドレス',
     before: [
       { speaker: 'スレッドレス', face: 'threadless', mood: 'smirk', text: 'ボクに操り糸はない。次の手は、自分で選ぶ。さあ、きみには見破れるかな？' },
+      { speaker: 'あなた', face: 'player', text: 'この鉄の板、裏に「第四試合、最初は○」って彫ってあるけど……。' },
+      { speaker: 'スレッドレス', face: 'threadless', mood: 'smirk', text: 'おや、裏まで読んだのかい？　さて、信じる？' },
     ],
     battle: {
       id: 'extra-pino',
@@ -1307,6 +1319,7 @@ export const STORY: StoryNode[] = [
     },
     after: [
       { speaker: 'スレッドレス', face: 'threadless', mood: 'smirk', text: '見破られたか。進化も月装もせず勝てたら、霧月札をあげる。いちばん正直なウソの札さ。' },
+      { speaker: 'スレッドレス', face: 'threadless', text: '次は灯台のてっぺん。……本当だよ。ほら、迎えが来た。' },
     ],
   },
   {
@@ -1314,7 +1327,8 @@ export const STORY: StoryNode[] = [
     city: 'sky',
     title: '空の羽根スカイフェザー',
     before: [
-      { speaker: 'スカイフェザー', face: 'skyfeather', text: '灯台の灯りが戻った！ その灯を守ったきみと、空のバトルがしたい。わたしの速さ、見せてあげる！' },
+      { speaker: 'スカイフェザー', face: 'skyfeather', text: '第五試合は空の上！　下を見て。あの日、真っ暗だった街だよ。今日は灯りが坂の上まで続いてる！' },
+      { speaker: 'スカイフェザー', face: 'skyfeather', text: 'あの灯を守ったきみと、ここで戦いたかった。わたしの速さ、見せてあげる！' },
     ],
     battle: {
       id: 'extra-sera',
@@ -1354,7 +1368,9 @@ export const STORY: StoryNode[] = [
     city: 'steep',
     title: '獄炎リベンジ！ スロープドレイク',
     before: [
-      { speaker: 'スロープドレイク', face: 'slopedrake', text: '塔を降りた者よ、もう一度この坂を登るか。今度は本気の獄炎だ！' },
+      { speaker: 'スロープドレイク', face: 'slopedrake', text: 'この坂に、これほど客が集まったのは初めてだ。最後の一戦、全員に届くように叫べ。お前の技の名を！' },
+      { speaker: 'あなた', face: 'player', text: '聞こえる？　相棒。みんな、きみの名前を呼んでるよ！' },
+      { speaker: 'スロープドレイク', face: 'slopedrake', text: '六番勝負、最終戦だ。いくぞ、月使い！！' },
     ],
     battle: {
       id: 'extra-giga',
@@ -1389,6 +1405,11 @@ export const STORY: StoryNode[] = [
     },
     after: [
       { speaker: 'スロープドレイク', face: 'slopedrake', text: '二度も落ちなかったか。引き直さず無敗なら、地月札はお前のものだ。坂は、いつでも待っている。' },
+      { speaker: 'ニャンルナ', face: 'nyanluna', mood: 'smile', text: '六番勝負、制覇おめでとう！　……あら？　優勝インタビューの前に、もう次の挑戦者？' },
+      { speaker: 'モチニャフェ', face: 'mochi', mood: 'pout', text: 'ふぇ〜' },
+      { speaker: 'ツキネコ', face: 'tsukineko', mood: 'smile', text: 'ずっと並んでたんだってさ。あんたに最初に負けた日から、今日こそはって！' },
+      { speaker: 'あなた', face: 'player', text: 'もちろん！　こっちにおいで、モチニャフェ。あの日と同じ、せーのでいくよ！' },
+      { speaker: 'モチニャフェ', face: 'mochi', mood: 'smile', text: 'ふぇ〜' },
     ],
   },
 ];

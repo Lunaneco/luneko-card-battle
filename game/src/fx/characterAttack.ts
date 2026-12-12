@@ -47,7 +47,10 @@ export function playCharacterAttack(
   onFallback: () => void,
 ): boolean {
   const motion = attackMotionFor(cardId);
-  const host = typeof document === 'undefined' ? null : document.getElementById('fx-vid');
+  const host = typeof document === 'undefined' ? null : (
+    document.querySelector?.(`.duel:not(.done) .clash-side.${fromTop ? 'you' : 'me'} .fighter-art`)
+    ?? document.getElementById('fx-vid')
+  );
   if (!motion || !host) return false;
   const still = prefersReducedMotion();
   const image = document.createElement('img');

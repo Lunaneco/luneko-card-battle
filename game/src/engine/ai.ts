@@ -1,6 +1,7 @@
 import { getCard } from '../data/cards';
-import { isLegalLineEvolve, legalActions, resolveLockedCombat, submit } from './battle';
-import type { Action, AttackSlot, MatchState, PlayerState } from './types';
+import { isLegalLineEvolve, legalActions, submit } from './battle';
+import { previewCombat } from './forecast';
+import type { Action, AttackSlot, MatchState } from './types';
 
 export type AiLevel = 'tutorial' | 'normal' | 'rival' | 'boss' | 'scripted';
 
@@ -144,20 +145,9 @@ function forecast(s: MatchState, player: 0 | 1, slot: AttackSlot, target = 'none
   const me = s.players[player].field!;
   const you = s.players[other].field!;
   const values = SLOTS.map(theirSlot => {
-    const previewPlayer = (id: 0 | 1): PlayerState => ({
-      ...s.players[id], deck: [], discard: [],
-      chosenAttack: id === player ? slot : theirSlot,
-      chosenSupport: 'none', combatSupport: null,
-    });
-    const probe: MatchState = structuredClone({
-      ...s, events: [], log: [], lastCombat: null,
-      players: [previewPlayer(0), previewPlayer(1)],
-    });
-    const handCard = probe.players[player].hand.find(c => c.instanceId === target);
-    if (handCard) probe.players[player].chosenSupport = handCard;
-    resolveLockedCombat(probe);
-    const myHp = probe.players[player].field?.hp ?? 0;
-    const theirHp = probe.players[other].field?.hp ?? 0;
+    const { hpAfter } = previewCombat(s, player, slot, theirSlot, target);
+    const myHp = hpAfter[player];
+    const theirHp = hpAfter[other];
     // A KO matters more than surplus damage; healing only counts up to max HP.
     return (you.hp - theirHp) - (me.hp - myHp) * 0.9
       + (theirHp <= 0 ? 900 : 0) - (myHp <= 0 ? 1000 : 0);

@@ -152,6 +152,8 @@ export type CombatBeatKind = 'cmd' | 'flip' | 'supportFx' | 'special' | 'compare
 /** Sequential field cinema, Luneko rules order. */
 export interface CombatBeat {
   kind: CombatBeatKind;
+  /** Remaining HP by seat immediately after this support or strike, including drain. */
+  hpAfter?: [number, number];
   actor?: 0 | 1;
   title: string;
   body?: string;
@@ -182,6 +184,8 @@ export interface LastCombat {
   damages: [number, number];
   /** True when that seat hit a weak specialty (×1.5). */
   weakHits: [boolean, boolean];
+  /** HP before any support. hpBefore is HP at the first strike. */
+  hpStart?: [number, number];
   hpBefore: [number, number];
   hpAfter: [number, number];
   beats: CombatBeat[];

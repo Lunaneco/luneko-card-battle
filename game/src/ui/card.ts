@@ -1,5 +1,6 @@
 import { CARD_BY_ID, SPECIALTY_COLOR, getCard } from '../data/cards';
 import { rarityOf } from '../data/rarity';
+import { attackMotionFor } from '../fx/characterAttack';
 import { publicUrl } from '../assets';
 import {
   EFFECT_JA,
@@ -214,7 +215,7 @@ export function fieldHtml(f: FieldBeast | null, mine: boolean, role?: '先攻' |
   const pct = Math.max(0, Math.round((f.hp / f.maxHp) * 100));
   return `<div class="field-wrap spec-${f.specialty}${pct <= 30 ? ' pinch' : ''}" data-inspect="${def.id}">
     ${tag}
-    ${cardHtml(def, { size: 'field', hideInfo: true })}
+    <div class="card field"><img src="${attackMotionFor(def.id)?.poster ?? cardArt(def.id)}" alt="${def.name}"/></div>
     <div class="field-name" title="${def.name}">${def.name}</div>
     <div class="hpbar ${mine ? 'me' : ''}"><i style="width:${pct}%"></i><span class="hpnum">HP ${f.hp}</span></div>
     <div class="statline">${SPECIALTY_JA[f.specialty]} 最大${f.maxHp} ${f.abnormal ? '<span class="abn">異常</span>' : ''} ${f.garbed ? '<span class="garb">月装</span>' : ''}</div>

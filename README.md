@@ -9,6 +9,14 @@
 - mainへpushするとGitHub Actionsがテスト・ビルドし、GitHub Pagesへデプロイする。
 - 公開版ではストーリーとCPU対戦が遊べる。オンライン対戦には別のWebSocketサーバーが必要。
 
+## 遊び方
+
+- 手札のカードはタップで使用、長押しで詳細を表示。デック編集では左右にスワイプしてカードを探せる。
+- 「戦闘予測」「援護を試す」から、相手が○・△・×を出した場合の攻撃順と残りHPを比較できる。予測では相手の援護と山札からの援護を除外する。
+- 攻撃選択ではキーボードの 1・2・3 で○・△・×、P で予測を開ける。演出中は Enter でスキップ、終了後はもう一度 Enter で次へ進む。
+- 苦手な相手には試合前に手持ちから今回の編成を選べる。保存中のデックは変わらず、実際に参戦したパートナーが経験値を受け取る。
+- クリアした対戦の会話はマップから回想できる。フリー対戦では倒した相手と再戦できる。物語の進行とミッション報酬はストーリー戦に限る。
+
 ## ローカル起動
 
 ```bash
@@ -62,13 +70,14 @@ VITE_WS_URL=wss://サーバーのURL を設定する。検証時はゲームURL�
 cd game
 npm test
 node --import tsx scripts/check-all-attack-routes.ts
+E2E_URL=http://127.0.0.1:5173/ node --import tsx scripts/check-arena.mjs
 E2E_URL=http://127.0.0.1:5173/ node scripts/check-real-attacks.mjs
 E2E_URL=http://127.0.0.1:5173/ node scripts/check-attack-gallery.mjs
 E2E_URL=http://127.0.0.1:5173/ node scripts/check-static-deployment.mjs
 ```
 
-公開用ビルドで275テスト、全510組の攻撃経路、通常CPU・ストーリーの○△×、
-再戦・スキップ、全340攻撃資産・16音声、図鑑の表示と3キャラの音声再生を確認した。
+攻撃経路の検証は全170体×3コマンドを対象とする。
+画面テストには起動中のゲームと Playwright の Chromium が必要。E2E_URL は起動したURLに合わせる。
 検証スクリプトの出力はローカルのstudio/へ保存する。
 
 このリポジトリは実行・保守に必要なゲームのソースと資産のみを収録する。

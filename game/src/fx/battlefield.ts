@@ -658,6 +658,25 @@ export class FieldFx {
     cancelAnimationFrame(this.raf);
   }
 
+  clear() {
+    this.parts.length = this.sprites.length = 0;
+    this.shake = this.flash = 0;
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+
+  /** The two duel sprites share a horizontal stage. Aim at the actual defender. */
+  impact(target: Element, spec: Specialty, knockout = false) {
+    if (prefersReducedMotion()) return;
+    const box = target.getBoundingClientRect();
+    const canvas = this.canvas.getBoundingClientRect();
+    const x = box.left + box.width / 2 - canvas.left;
+    const y = box.top + box.height / 2 - canvas.top;
+    const parts: Particle[] = [];
+    const glow = SPEC_GLOW[spec];
+    impactBurst(parts, x, y, SPECIALTY_COLOR[spec], glow);
+    this.apply({ parts, shake: 4, flash: knockout ? .24 : .12, flashColor: glow });
+  }
+
   private apply(b: FxBurst) {
     if (prefersReducedMotion()) return;
     this.parts.push(...b.parts);

@@ -379,6 +379,7 @@ export function legalActions(s: MatchState, player: 0 | 1): Action[] {
   if (s.phase === 'gameOver') return [];
   if (!s.waitingOn.includes(player)) return [];
   const p = s.players[player];
+  if (p.locked && (s.phase === 'mulligan' || s.phase === 'summon')) return [];
   const acts: Action[] = [];
   if (s.phase === 'mulligan') {
     acts.push({ type: 'mulligan', redraw: false });
@@ -509,6 +510,7 @@ export function submit(state: MatchState, player: 0 | 1, action: Action): MatchS
   if (!s.waitingOn.includes(player)) return s;
   const p = s.players[player];
 
+  if (p.locked && ['mulligan', 'summon', 'attack', 'support', 'resolve'].includes(s.phase)) return s;
   switch (action.type) {
     case 'mulligan': {
       if (s.phase !== 'mulligan' && s.phase !== 'turnDraw') return s;
@@ -860,8 +862,22 @@ function resolveCombat(s: MatchState) {
   }
 
   const order: Array<0 | 1> = [s.active, opp(s.active)];
-  for (const i of order) applySupport(s, i, sc, 'option');
-  for (const i of order) applySupport(s, i, sc, 'beast');
+  const hpStart: [number, number] = [p0.field.hp, p1.field.hp];
+  const supportSteps: CombatBeat[] = [];
+  const supportTexts: [string, string] = ['', ''];
+  for (const kind of ['option', 'beast'] as const) {
+    for (const i of order) {
+      const support = s.players[i].combatSupport;
+      if (!support) continue;
+      const card = defOf(support.cardId);
+      if (card.kind !== kind) continue;
+      const blocked = kind === 'option' ? s.flags.noOptions || sc.jamOption[i] : sc.jamSupport[i];
+      applySupport(s, i, sc, kind);
+      supportTexts[i] = blocked ? '無効' : supportCaption(card.id);
+      supportSteps.push({ kind: 'supportFx', actor: i, title: card.name, body: supportTexts[i],
+        cardId: card.id, fromDeck: support.fromDeck, hpAfter: [p0.field.hp, p1.field.hp] });
+    }
+  }
 
   for (const i of [0, 1] as const) {
     for (const z of sc.zero[i]) {
@@ -892,6 +908,7 @@ function resolveCombat(s: MatchState) {
     { cardId: p1.field.cardId, specialty: p1.field.specialty, skill: skillCaption(p1.field, slot[1]) },
   ];
   const hpBefore: [number, number] = [p0.field.hp, p1.field.hp];
+  const afterStrike: [number, number][] = [];
 
   for (const i of seq) {
     const o = opp(i);
@@ -921,6 +938,7 @@ function resolveCombat(s: MatchState) {
     });
     if (!canAttack) continue;
     applyDamage(s, o, sc.atk[i].power, sc.drain[i], i, sc);
+    afterStrike[i] = [Math.max(0, p0.field.hp), Math.max(0, p1.field.hp)];
   }
 
   const hpAfter: [number, number] = [
@@ -936,17 +954,15 @@ function resolveCombat(s: MatchState) {
     first: [sc.first[0], sc.first[1]],
     supports: [s.players[0].combatSupport, s.players[1].combatSupport],
     effectLabels: [effectLabelsFor(s, 0, sc), effectLabelsFor(s, 1, sc)],
-    supportTexts: [
-      s.players[0].combatSupport ? supportCaption(s.players[0].combatSupport.cardId) : '',
-      s.players[1].combatSupport ? supportCaption(s.players[1].combatSupport.cardId) : '',
-    ],
+    supportTexts,
+    hpStart,
     skills: [attackSources[0].skill, attackSources[1].skill],
     hitFirst: seq[0]!,
     damages: [sc.dealt[0], sc.dealt[1]],
     weakHits: [sc.weak[0], sc.weak[1]],
     hpBefore,
     hpAfter,
-    beats: buildCombatBeats(s, sc, seq, attackSources),
+    beats: buildCombatBeats(s, sc, seq, attackSources, afterStrike, supportSteps),
   };
 
   noteAfterCombat(s);
@@ -1001,6 +1017,8 @@ function buildCombatBeats(
   sc: CombatScratch,
   seq: [0 | 1, 0 | 1],
   attackSources: [CombatAttackSource, CombatAttackSource],
+  afterStrike: [number, number][],
+  supportSteps: CombatBeat[],
 ): CombatBeat[] {
   const beats: CombatBeat[] = [];
   for (const i of [0, 1] as const) {
@@ -1032,15 +1050,8 @@ function buildCombatBeats(
       cardId: sup.cardId,
       fromDeck: sup.fromDeck,
     });
-    beats.push({
-      kind: 'supportFx',
-      actor: i,
-      title: name,
-      body: supportCaption(sup.cardId),
-      cardId: sup.cardId,
-      fromDeck: sup.fromDeck,
-    });
   }
+  beats.push(...supportSteps);
   for (const i of [0, 1] as const) {
     for (const lab of effectLabelsFor(s, i, sc)) {
       beats.push({ kind: 'special', actor: i, title: lab, ...attackSources[i], slot: sc.slot[i] });
@@ -1060,6 +1071,7 @@ function buildCombatBeats(
       amount: sc.dealt[i],
       slot: sc.slot[i],
       ...attackSources[i],
+      hpAfter: afterStrike[i],
       outcome,
     });
   }
